@@ -48,7 +48,8 @@ def write_results(
     """Write ``summary.json`` and ``per_question.parquet``; return the summary path."""
     directory = Path(out_dir)
     directory.mkdir(parents=True, exist_ok=True)
-    per_question = benchmark[["prompt", "strong_score", "weak_score"]].copy()
+    keep = [c for c in ("prompt_id", "category") if c in benchmark.columns]
+    per_question = benchmark[[*keep, "prompt", "strong_score", "weak_score"]].copy()
     per_question["p_strong"] = np.asarray(scores, dtype=np.float64)
     per_question.to_parquet(directory / "per_question.parquet", index=False)
     summary_path = directory / "summary.json"

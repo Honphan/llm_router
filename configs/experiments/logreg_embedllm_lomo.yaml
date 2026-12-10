@@ -1,0 +1,6 @@
+# logreg on EmbedLLM, leave-models-out: 4 models tiered from val accuracy only, no refit (ADR 0007).
+include:
+  - logreg_embedllm.yaml
+  - ../data/embedllm_lomo.yaml
+
+name: logreg_embedllm_lomo

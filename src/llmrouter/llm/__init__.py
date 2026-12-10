@@ -1,1 +1,1 @@
-"""Model pricing and (later) the OpenAI-compatible client."""
+"""Model pricing and (phase 2) the OpenAI-compatible client."""

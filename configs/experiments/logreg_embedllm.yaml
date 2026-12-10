@@ -1,0 +1,14 @@
+# Linear (logistic regression) baseline over 5 tiers; SW Ranking and MF must beat it.
+include:
+  - ../embeddings/bge_m3.yaml
+  - ../data/embedllm.yaml
+
+name: logreg_embedllm
+seed: 0
+output_dir: experiments
+
+router:
+  name: logreg
+  params:
+    l2: 0.001
+    max_iter: 500

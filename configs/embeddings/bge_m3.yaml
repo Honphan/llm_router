@@ -1,0 +1,14 @@
+# Multilingual local embedder (Vietnamese + English), 1024 dimensions, ~2.3 GB download.
+# Default for the 3-role router: same model at training and at serving time.
+# CPU is slow on the full EmbedLLM set (~36k questions); embeddings are cached on disk.
+embedder:
+  name: sentence_transformers
+  params:
+    model: BAAI/bge-m3
+    dim: 1024
+    max_seq_length: 512
+    batch_size: 32
+    device: auto
+    fp16: true
+  cache_dir: data/cache/embeddings
+  dtype: float32

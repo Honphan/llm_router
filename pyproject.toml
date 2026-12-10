@@ -5,17 +5,18 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "llmrouter"
 version = "0.1.0"
-description = "Route each query to a strong or a weak LLM (RouteLLM reproduction and extensions)"
+description = "Route each query to one of three roles (Math / Small / Strong) by capability tier"
 requires-python = ">=3.10"
 dependencies = [
     "numpy>=1.26",
     "pandas>=2.1",
     "pyarrow>=15",
     "pyyaml>=6",
+    "scikit-learn>=1.4",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6", "scikit-learn>=1.4"]
+dev = ["pytest>=8", "ruff>=0.6"]
 openai = ["openai>=1.30"]
 hf = ["sentence-transformers>=3.0"]
 plot = ["matplotlib>=3.8"]

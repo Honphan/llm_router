@@ -1,0 +1,6 @@
+# logreg on EmbedLLM, leave-one-benchmark-out: every gsm8k question in test (rotate with make lobo) (ADR 0007).
+include:
+  - logreg_embedllm.yaml
+  - ../data/embedllm_lobo.yaml
+
+name: logreg_embedllm_lobo

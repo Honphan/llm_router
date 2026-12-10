@@ -21,7 +21,7 @@ class HashingEmbedder(Embedder):
     """Deterministic bag of words + character n-grams hashed into ``dim`` signed buckets.
 
     No network, no model download. Good enough to give lexically similar prompts a high
-    cosine similarity, which is all the offline toy pipeline needs.
+    cosine similarity, which is all the offline tests need.
     """
 
     def __init__(self, dim: int = 256, ngram: int = 3) -> None:

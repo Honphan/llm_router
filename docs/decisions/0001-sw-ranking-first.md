@@ -1,7 +1,7 @@
 # 0001. Làm SW Ranking trước các router có tham số
 
 - Ngày: 2026-11-08
-- Trạng thái: chấp nhận
+- Trạng thái: thay thế bởi [0006](0006-three-roles-tier-router.md)
 
 ## Bối cảnh
 Cần một router chạy được trên máy 8GB RAM không GPU để dựng và kiểm chứng toàn bộ pipeline.

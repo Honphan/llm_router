@@ -1,7 +1,11 @@
-"""Routing algorithms. Importing this package registers every router in ``ROUTERS``."""
+"""Easy/hard routing algorithms over capability tiers.
 
-from llmrouter.routers.base import Router
+Importing this package registers every router in ``ROUTERS``.
+"""
+
+from llmrouter.routers.base import Router, unique_prompts
+from llmrouter.routers.logreg import router as _logreg_router  # noqa: F401
 from llmrouter.routers.random import router as _random_router  # noqa: F401
 from llmrouter.routers.sw_ranking import router as _sw_ranking_router  # noqa: F401
 
-__all__ = ["Router"]
+__all__ = ["Router", "unique_prompts"]

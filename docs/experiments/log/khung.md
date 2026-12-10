@@ -1,7 +1,7 @@
 # Nhật ký khung dùng chung
 
 Nhật ký của phần mà mọi router dùng chung: schema và nguồn dữ liệu, tier, embedding, hiệu chỉnh ngưỡng,
-đánh giá (PGR / APGR / CPT), CLI, và baseline `random`. Mỗi thay đổi một mục có ngày, mới nhất ở trên,
+đánh giá (PGR / APGR / CPT), chọn vai trò (`routing/`), CLI, và baseline `random`. Mỗi thay đổi một mục có ngày, mới nhất ở trên,
 theo khuôn ở [`sw_ranking.md`](sw_ranking.md#khuôn-một-mục). Mạch chung của dự án: [`../LOG.md`](../LOG.md).
 Quyết định có phương án bị loại ghi thành ADR ở `docs/decisions/`; ở đây chỉ tóm tắt và trỏ sang.
 
@@ -9,11 +9,329 @@ Quyết định có phương án bị loại ghi thành ADR ở `docs/decisions/
 
 | Ngày | Thay đổi | ADR | Ảnh hưởng tới số liệu cũ |
 | --- | --- | --- | --- |
+| 2026-12-10 | tải EmbedLLM thật; nhãn trùng (câu, model) lấy trung bình thay vì giữ dòng đầu; chia tier lần đầu | 0007 | chưa có số liệu theo khung mới |
+| 2026-12-10 | config EmbedLLM theo dữ liệu thật (cắt few-shot, bỏ boilerplate, 10 nhóm bộ, câu toán); chia theo nhóm câu; giấu bộ / giấu model | 0007 | chưa có số liệu theo khung mới |
+| 2026-12-10 | sửa sau rà soát: chia theo nội dung câu, lọc nhiễm chéo cả val và cổng toán, α trên câu không phải toán, kiểm tier so với `tiers.json`, embed một lần mỗi bước, `evaluate` không dừng vì một tập con | 0006 | chưa có số liệu theo khung mới |
+| 2026-12-10 | đổi khung sang 3 vai trò: bảng correctness + EmbedLLM, tier theo độ chính xác (1 = yếu), trận giữa tier, chia train/val/test theo câu, giao diện router theo tier, cổng toán, chọn vai trò, benchmark theo cặp và theo bộ; xoá Arena/judge/RouteLLM/toy | 0006 | mọi thí nghiệm cũ không chạy lại được; số liệu giữ trong `LOG.md` |
+| 2026-11-30 | báo cáo LaTeX trong repo: `report/` (khóa luận), `progress-report/` (từng thuật toán); script xuất số liệu | không | không; chỉ đọc `experiments/` |
 | 2026-11-14 | nguồn dữ liệu `gpt4_judge`; `check_pair` chỉ cấm hai model cùng tier | 0005 | không; thí nghiệm Arena-only giữ nguyên |
 | 2026-11-11 | pipeline dữ liệu thật: tải và chuyển đổi Arena 55k, ba benchmark; embedder local | 0003 | chưa có số liệu trước đó |
 | 2026-11-11 | khung cơ bản chạy end-to-end offline với router `random`; APGR hình thang | 0003, 0004 | chưa có số liệu trước đó |
 
 ## Nhật ký
+
+### 2026-12-10 — Tải EmbedLLM và chia tier lần đầu
+
+#### Mục tiêu / vấn đề cần giải
+
+Có dữ liệu thật để chia tier và kiểm các giả định của bộ đọc.
+
+#### Thay đổi
+
+- `data/sources/embedllm.py`: dòng trùng (câu, model) được **gộp bằng trung bình nhãn** thay vì giữ dòng đầu;
+  log số cặp có nhãn mâu thuẫn. Test `test_convert_embedllm_averages_repeated_evaluations`.
+- Bộ nhớ (pandas 3.1, chuỗi mặc định là Arrow): `prepare.convert_all` ghi cột văn bản dạng category;
+  `io.load_correctness` đọc dạng dictionary rồi trả về cột object dùng chung một `str` mỗi giá trị
+  (`io.shared_strings`); `schema.validate_correctness` không dùng `astype(str)` (`_object_strings`);
+  `filters.filter_short_prompts` và chia dữ liệu trong `pipeline.prepare_data` tính theo câu duy nhất.
+  Converter ghép văn bản câu bằng category. Test `test_correctness_round_trip_shares_prompt_strings`.
+
+#### Quy trình chạy
+
+```
+python -m llmrouter prepare-data --config configs/experiments/sw_ranking_embedllm.yaml
+```
+Lần 1: tải 5 file (3,28 GB) + chuyển đổi, 21:38 → 21:44 (khoảng 7 phút). Lần 2–3 (sau khi sửa): chỉ chuyển
+đổi, khoảng 1 phút, file thô giữ nguyên. Rồi:
+```
+python -m llmrouter info --config configs/experiments/sw_ranking_embedllm.yaml        # 89 giây
+python -m llmrouter info --config configs/experiments/sw_ranking_embedllm_lomo.yaml
+```
+Phân tích thêm (tổng bình phương sai lệch theo số tier, ví dụ trận của một câu) bằng script tạm ngoài CLI.
+
+#### Sự cố
+
+Lần 1 báo bỏ 590.912 dòng trùng. Kiểm ngoài CLI (đọc lại các cột id/nhãn của ba file): 4.586.288 dòng thô
+(train 3.814.272, val 383.488, test 388.528) nhưng chỉ 3.995.376 cặp (câu, model) duy nhất = 35.673 × 112.
+Trùng nằm ở 4.943 câu (đủ 112 model mỗi câu), chủ yếu GPQA (397.040 cặp) và GSM8K (147.728): EmbedLLM gán
+một `prompt_id` cho văn bản giống hệt của nhiều biến thể harness (GPQA main ⊂ extended, n-shot và generative;
+GSM8K chấm hai lần) nhưng giữ nhãn từng lần chấm; 31.024 cặp mang hai category khác nhau. 77.581 cặp có nhãn
+mâu thuẫn (trung bình 0,49), nên giữ dòng đầu là chọn ngẫu nhiên một lần chấm. Sửa: lấy trung bình.
+
+`info` lần đầu: `ArrowMemoryError: malloc of size 1470942656 failed` khi đọc parquet (798 MB): cột prompt
+lặp 112 lần thành một bộ đệm Arrow liền 1,47 GB, và `astype(str)` của pandas 3 sao chép thêm. Sửa như mục
+"Thay đổi"; parquet còn 37 MB, `info` chạy được.
+
+#### Kết quả
+
+Bảng correctness: 3.995.376 dòng, 35.673 câu, 112 model; `correct` ∈ [0, 1] (phần lớn 0/1, cặp trùng có giá
+trị trung gian). Sau lọc ≥ 16 ký tự: 3.971.632 dòng, 35.461 câu → 30.262 nhóm chia → train 28.502 / val 3.528
+/ test 3.431 câu. 10 model chuyên toán bị loại (llemma ×2, MetaMath ×2, WizardLM-Math, deepseek-math,
+zephyr-beta-math, llama2-13b-math, Sakura-…-Math, Moe-4x7b-math-reason-code), còn 102 model.
+
+| Tier | Số model | Độ chính xác (train) | Trung bình ± độ lệch | Ví dụ |
+| --- | --- | --- | --- | --- |
+| 1 | 16 | 0,214–0,292 | 0,248 ± 0,022 | Qwen1.5-0.5B, gemma-2b/7b-it, pythia-12b, dolly-v2 |
+| 2 | 24 | 0,305–0,366 | 0,342 ± 0,018 | Llama-2-7b-chat, vicuna-7b, CodeLlama-13/34b |
+| 3 | 20 | 0,379–0,425 | 0,399 ± 0,014 | Mistral-7B-Instruct-v0.1, Llama-2-13b-chat, zephyr-7b-beta |
+| 4 | 29 | 0,429–0,486 | 0,454 ± 0,015 | Llama-3-8B-Instruct 0,478, Qwen1.5-7B-Chat 0,430, Llama-2-70b-chat |
+| 5 | 13 | 0,504–0,587 | 0,538 ± 0,024 | Llama-3-70B-Instruct 0,587, Yi-34B-Chat, Qwen1.5-32B-Chat 0,504 |
+
+Tổng bình phương sai lệch trong tier (ngoài CLI): K = 1: 0,812; 2: 0,269; 3: 0,130; 4: 0,057; 5: 0,033;
+7: 0,020; 10: 0,008. 710.176 dòng trận trên train (10 cặp tier × 28.502 câu, tổng trọng số 285.020).
+Cả 4 cặp model trong config hợp lệ (Llama-3-70B-I tier 5 / 8B-I tier 4; Qwen1.5-32B tier 5 / 7B tier 4).
+Giấu 4 model đó: tier gán theo val trùng tier khi có mặt (val 0,585 / 0,487 / 0,515 / 0,441).
+
+#### Nhận xét
+
+Category của một câu trùng lấy từ dòng đầu tiên gặp; với GPQA chỉ khác biến thể con, không đổi nhóm `gpqa`.
+Độ chính xác đo "đúng trong harness này", không phải cỡ model: alpaca-dragon-72b đứng cuối tier 1 (0,214),
+nhiều khả năng do không theo định dạng trả lời. Độ chính xác tối đa chỉ 0,587 vì GPQA/MedMCQA khó.
+
+#### Hạn chế và việc tiếp theo
+
+`info` → bảng tier; dữ liệu cũ (Arena, judge, RouteLLM, toy, cache embedding cũ) chờ người dùng xoá (luật
+deny chặn Claude xoá `data*` / `experiments*`).
+
+### 2026-12-10 — Config EmbedLLM theo dữ liệu thật; giao thức giấu bộ và giấu model
+
+#### Mục tiêu / vấn đề cần giải
+
+Config viết trước khi xem dữ liệu. Xem trực tiếp trên Hugging Face (`question_order.csv` 20 MB, `model_order.csv`,
+40 MB đầu `train.csv`, tải vào scratchpad, không vào `data/`): 35.673 câu, 112 model, 80 category thuộc 10
+bộ; `train.csv` có đủ cột `prompt`, `model_name`, `category`; EmbedLLM chia theo ô (câu, model) nên model 0
+có 34.056 câu ở train. Ba lỗi: (1) GPQA 4.720 prompt chỉ là 546 câu gốc (biến thể xáo đáp án) → rò rỉ
+giữa các phần; (2) mẫu cắt few-shot chỉ khớp GPQA n-shot (vốn không có ví dụ), không khớp GSM8K (5 ví dụ
+giải, trung vị 2.955 ký tự) và TruthfulQA (6 cặp Q/A); (3) nhóm bộ chỉ có 4/10, regex câu toán không neo.
+Thêm: chỉ có EmbedLLM nên cần cách kiểm tra ngoài phân phối (ADR 0007).
+
+#### Thay đổi
+
+- `configs/data/embedllm.yaml`: `fewshot_header_pattern` khớp cả `Question:` / `Q:` đầu prompt,
+  `question_pattern` nhận cả `.Question:`; `strip_patterns` bỏ dòng đầu MMLU, tiền tố GPQA zero-shot,
+  `Let's think step by step`, `Answer:` / `A:` cuối; `split_group_patterns` bỏ phần `Choices:`; 10 nhóm
+  `eval.benchmark_groups` có neo; `gate.math_categories` = gsm8k, mathqa, asdiv, 3 môn toán MMLU, abstract
+  algebra; khoá `holdout_groups`, `holdout_models` (rỗng).
+- Overlay `configs/data/embedllm_lobo.yaml` (giấu gsm8k), `embedllm_lomo.yaml` (giấu Llama-3-70B/8B-Instruct,
+  Qwen1.5-32B/7B-Chat, 4 cặp theo tên + `tier2_vs_tier5`); thí nghiệm `{random,sw_ranking,logreg}_embedllm_{lobo,lomo}.yaml`;
+  `make lobo EXP=... [LOBO_GROUPS=...]`.
+- `data/sources/embedllm.py`: `extract_question(..., strip_patterns)`, bước nào làm rỗng prompt thì bỏ qua.
+- `data/tiers.py`: `assign_by_accuracy` (tier có trung bình độ chính xác gần nhất, hoà về tier thấp).
+- `pipeline.py`: khoá nhóm chia (`_group_keys`), giấu bộ (cả nhóm câu sang test, nhóm sai tên báo lỗi), giấu
+  model (bỏ khỏi tier, gán tier theo val, `PreparedData.side` / `model_tiers`), `info` và `tiers.json` ghi
+  phần giấu, `summary.json` ghi `holdout_groups` và `held_out` từng bên; cặp cùng tier bị bỏ qua vào
+  `skipped_pairs` thay vì dừng.
+- `evaluation/benchmarks.py`: `pair_benchmark(..., model_tiers)`: tên model tra ở bảng rộng, `tier:K` chỉ
+  gồm model đã chia tier. Metric không đổi.
+- Test: mẫu config trên prompt tự viết theo từng dạng harness, `assign_by_accuracy`, model giấu không vào
+  trung bình tier, chia theo nhóm, giấu bộ, giấu model (đơn vị và e2e qua CLI, kể cả cặp bị bỏ qua).
+
+#### Quy trình chạy
+
+Kiểm mẫu trên dữ liệu thật bằng script tạm trong scratchpad (ngoài CLI), rồi
+`python -m pytest -q -m "not slow and not network"`.
+
+#### Sự cố
+
+Test `assign_by_accuracy` lần đầu đỏ: điểm hoà 0,45 giữa 0,25 và 0,65 lệch do làm tròn số thực; đổi sang
+số biểu diễn chính xác.
+
+#### Kết quả
+
+Trên mẫu thật (ngoài CLI, ~95% số câu): GSM8K trung vị 2.955 → 222 ký tự, TruthfulQA 631 → 50, MMLU 391 →
+299; GPQA 4.720 prompt → 546 nhóm, MMLU 11.680 → 11.627 nhóm; không prompt nào rỗng, 185 câu PIQA ngắn hơn
+16 ký tự bị lọc; không nhóm nào trải qua hai bộ. 127 test xanh.
+
+#### Nhận xét
+
+Câu toán chiếm khoảng 17% (gsm8k 1.095, mathqa 2.468, asdiv 1.916, toán MMLU ~720).
+
+#### Hạn chế và việc tiếp theo
+
+- Các cặp model ở overlay giấu model có thể rơi cùng tier; chỉ biết sau `info` trên dữ liệu thật.
+- Máy hiện không có `make`: chạy vòng lặp `lobo` bằng tay (lệnh trong overlay).
+- Chưa chạy trên dữ liệu thật: `prepare-data` (3,3 GB) → `info`.
+
+### 2026-12-10 — Sửa lỗi tích hợp sau rà soát khung 3 vai trò
+
+#### Mục tiêu / vấn đề cần giải
+
+Subagent `code-reviewer` rà khung mới: công thức đúng, nhưng có rò rỉ và lỗi dễ vỡ khi chạy EmbedLLM thật.
+(1) chia theo `prompt_id` nên cùng một câu (sau khi bỏ few-shot) có thể ở cả train và test; (2) tập tham
+chiếu α (val) và số liệu cổng toán không lọc nhiễm chéo (bất biến 6); (3) α tính trên mọi câu val, kể cả câu
+toán mà cổng đã gửi sang Math, nên thanh trượt lệch khi đủ 3 vai trò; (4) `calibrate`/`evaluate` tính lại
+tier từ config, đổi `--set data.n_tiers` sau `fit` thì lệch im lặng; (5) một cặp/tập con không xác định
+PGR làm `evaluate` dừng giữa chừng; (6) khoá cache embedding theo cả tập nên mỗi tập con là một lần embed
+mới (bge-m3 trên CPU: phút đến giờ), và `route` ghi câu người dùng vào cache; (7) `prompt_id` đánh số riêng
+theo file sẽ gộp nhầm câu.
+
+#### Thay đổi
+
+- `pipeline.py`: chia train/val/test theo văn bản chuẩn hoá (`strip` + `casefold`); `_load_router` so tier
+  với `tiers.json`, sai thì dừng; `_check_pairs` kiểm mọi cặp trước khi ghi file; `calibrate` lọc nhiễm chéo
+  val, lưu `is_math` cùng `reference_scores.npz`, ghi `n_reference_removed`, `n_reference_math`;
+  `evaluate` tính `tier_scores` một lần cho cả test sạch rồi lấy từng cặp, tập con lỗi ghi `undefined`;
+  `gate-fit`/`gate-evaluate` lọc nhiễm chéo val/test, ghi `target_reached`, `n_contaminated_removed`;
+  `_is_math` tra theo category duy nhất; `route` dùng embedder không cache.
+- `embeddings/cache.py`: `CachingEmbedder.prime(texts)` embed toàn bộ câu một lần (một mục cache), các lần
+  gọi sau trên tập con lấy từ bộ nhớ.
+- `routing/roles.py`: `RoleRouter(..., reference_is_math)`; khi Math có model, α tính trên câu tham chiếu
+  không phải toán; `alpha` gọi `check_pair`; `RoleConfig.validate` từ chối tier < 1.
+- `data/sources/embedllm.py`: cùng `prompt_id` mà khác văn bản giữa các file thì báo lỗi.
+- Test: `prime`, α bỏ câu toán, tier < 1, id trùng khác văn bản, chia theo văn bản, đổi `n_tiers` sau
+  `fit` thì `evaluate` lỗi, các trường mới trong `calibrate` / `gate-*`.
+
+#### Quy trình chạy
+
+`python -m pytest -q -m "not slow and not network"`; `ruff check . && ruff format --check .`
+
+#### Sự cố
+
+Không có.
+
+#### Kết quả
+
+120 test xanh.
+
+#### Nhận xét
+
+Mục bộ nhớ của rà soát (bảng correctness ~4 triệu dòng, mỗi dòng một chuỗi prompt) không sửa:
+`pyarrow` khử trùng chuỗi khi đọc parquet và converter chỉ giữ văn bản một lần mỗi câu, nên chuỗi được dùng
+chung. Kiểm tra lại RAM khi chạy `info` trên dữ liệu thật.
+
+#### Hạn chế và việc tiếp theo
+
+- Regex `gate.math_categories` không neo (`math` khớp cả `mmlu_*mathematics`, `mathqa`): chốt sau khi xem
+  danh sách category thật.
+- `np.add.at` trong `battles_to_tensor` chậm với ~1 triệu trận; đổi sang `np.bincount` nếu thấy chậm.
+
+### 2026-12-10 — Đổi khung sang router 3 vai trò theo tier
+
+#### Mục tiêu / vấn đề cần giải
+
+Thiết kế mới (`docs/thiet-ke-3-vai-tro.md`, ADR 0006): ba vai trò Math / Small / Strong do người dùng chọn,
+router không train lại khi đổi model, dữ liệu train EmbedLLM. Khung cũ gắn với một cặp model đặt tên cố định.
+
+#### Thay đổi
+
+- `data/schema.py`: thêm bảng correctness `prompt_id, prompt, category, model, correct` (`validate_correctness`).
+- `data/sources/embedllm.py` (mới): đọc `train/val/test.csv` theo khúc, gộp, tên model `org__name` →
+  `org/name`, tự dùng `model_order.csv` / `question_order.csv` nếu file dòng thiếu cột; `extract_question`
+  bỏ phần few-shot theo regex trong config. `prepare.py` chỉ còn converter `embedllm` (khối `data.prepare.tables`).
+- `data/tiers.py` (viết lại): `model_accuracy`, `exclude_models` (regex), `compute_tiers` (DP cũ, đảo quy ước:
+  1 = yếu), `tier_correctness`, `tier_battles` (trọng số `p_j(1−p_i)`, `p_i(1−p_j)`, hoà phần còn lại;
+  `tie_policy` half/drop), `battles_to_tensor`. Xoá `compute_ratings`, `check_pair`, alias model.
+- `data/split.py`: `split_prompt_ids` (train/val/test theo câu), `sample_prompt_ids` (giữ tỉ lệ category).
+  `data/filters.py`: `filter_short_prompts`. Xoá `sources/{arena,gpt4_judge,routellm_bench}.py`, `toy.py`.
+- `routers/base.py`: giao diện `tier_scores` + `strong_win_rate(prompts, strong_tier, weak_tier)`;
+  `fit` nhận embedding theo câu duy nhất (`unique_prompts`), không theo trận; `SCHEMA_VERSION` 2.
+- `gate/` (mới), `routing/roles.py` (mới), registry `GATES`.
+- `evaluation/benchmarks.py` (mới): benchmark cặp model hoặc `tier:K` từ bảng correctness, nhóm theo bộ gốc;
+  `evaluation/gate_metrics.py` (mới); `runner.write_results` giữ `prompt_id`, `category`.
+- `llm/cost.py`: `mixed_cost_usd` cho n vai trò thay `routed_cost_usd` 2 model; bỏ khối chi phí trong `evaluate`.
+- `pipeline.py`, `cli.py` (viết lại): `prepare-data, info, fit, calibrate, evaluate, gate-fit, gate-evaluate,
+  route, report`. `calibrate` lưu `reference_scores.npz` (θ mọi tier trên val) và `thresholds.json` cho các
+  cặp đánh giá; `evaluate` chấm từng cặp trong `eval.pairs` trên test, tổng và theo `eval.benchmark_groups`;
+  `fit` ghi thêm `tiers.json`.
+- `configs/`: thêm `data/embedllm.yaml`, `embeddings/bge_m3.yaml`, `experiments/{random,sw_ranking,logreg,gate}_embedllm.yaml`,
+  `serving/demo.yaml`; xoá `data/routellm_public.yaml`, `models/`, các thí nghiệm Arena/judge/toy.
+- Stub `api/`, `store/`, `library/`, `ui/` (chỉ docstring). `scikit-learn` vào dependency chính.
+- Công cụ Claude (`.claude/`): rules, skills (`add-router`, `add-data-source`, `compare-experiments`,
+  `analyze-misroutes`, `run-experiment`) và agents theo khung tier; xoá skill `label-domain-data` và
+  `paper_baselines.md`; hook đầu phiên đọc `eval/<cặp>/all/summary.json`; bỏ quyền `make toy`, `toy-data`.
+- Test: `tests/synthetic.py` (dữ liệu giả lập định dạng EmbedLLM, chỉ cho test) thay `data/toy.py`;
+  `test_embedllm.py` thay `test_sources.py`; `test_e2e.py` thay `test_e2e_toy.py`; mới `test_gate.py`,
+  `test_roles.py`, `test_logreg.py`.
+
+#### Quy trình chạy
+
+```
+python -m pytest -q -m "not slow and not network"
+ruff check . && ruff format --check .
+```
+
+#### Sự cố
+
+- Regex trong YAML viết bằng chuỗi ngoặc kép bị đọc sai escape (`\s`); đổi sang chuỗi ngoặc đơn.
+- Test vai trò: câu dài hơn mọi câu trong tập tham chiếu vẫn sang Strong ở mức 0% (α = max P tham chiếu);
+  đúng hành vi, test mở rộng tập tham chiếu.
+- Trên dữ liệu giả lập e2e, SW và logreg chỉ hơn random ~0,08 APGR: chỉ nhóm câu dễ (25%) phân biệt được
+  tier nên trần APGR khoảng 0,62; ngưỡng test đặt +0,05.
+
+#### Kết quả
+
+116 test xanh (khoảng 8 giây). Chưa chạy trên EmbedLLM thật.
+
+#### Nhận xét
+
+Một đường xử lý cho mọi cấu hình 1–3 model; α và τ đều đến từ val, đổi model hay thanh trượt không cần fit lại.
+
+#### Hạn chế và việc tiếp theo
+
+- Kiểm tra định dạng EmbedLLM thật (`prepare-data`, `info`), chỉnh regex few-shot, category toán, nhóm bộ.
+- Nguồn câu tiếng Việt cho cổng toán và tập hiệu chỉnh: giai đoạn 4.
+- `report/tools/export_results.py` đọc `eval/<bench>/summary.json`; cấu trúc mới là `eval/<cặp>/<bộ>/`.
+
+### 2026-11-30 — Báo cáo LaTeX trong repo và script xuất số liệu
+
+#### Mục tiêu / vấn đề cần giải
+
+Báo cáo tiến độ cũ nằm ngoài repo (`D:\Thesis\progress-report`) và không còn nữa, nên các link trong log và
+`docs/experiments/sw_ranking.md` bị chết. Cần chỗ viết cả khóa luận lẫn báo cáo từng thuật toán, build nhanh
+tại máy, và số liệu trong PDF không gõ tay (bất biến 5).
+
+#### Thay đổi
+
+- `report/`: khóa luận (`main.tex`, KOMA `scrreprt` 13pt, A4, lề trái 3 cm), `frontmatter/`, `chapters/01–07`,
+  `appendices/`. Chương 1–4 có nội dung từ log và ADR; chương 5–7 là khung với `\TODO{...}`.
+- `report/common/llmrouter.sty` (dùng chung): pdflatex, T5 + Times (`vntex`) cho tiếng Việt, T1 cho đoạn
+  tiếng Anh, `newtxmath`, biblatex/biber, `siunitx` dấu thập phân phẩy, macro `\res`, `\resrandom`,
+  `\pgrplot`/`\pgrline`, `\code`. `report/common/refs.bib`.
+- `report/tools/export_results.py`: đọc `experiments/*/eval/*/summary.json` và `thresholds.json`, ghi
+  `report/common/generated/results.tex` (`\resdef{exp}{bench}{key}{value}`) và `curves/<exp>__<bench>.dat`.
+  Chỉ đọc `experiments/`. Test: `tests/test_report_export.py`.
+- `progress-report/`: `sw_ranking.tex`, `random.tex`, `_template.tex`, `progress.sty`; mỗi file một PDF.
+- `latexmkrc` + `build.ps1` ở mỗi thư mục, `report/tools/build-common.ps1`. Chế độ build (`-Draft`, `-Only`)
+  được ghi vào `buildmode.tex` để latexmk tự build lại khi đổi chế độ.
+- `.gitignore`: `build/` và `buildmode.tex` của hai thư mục. `.claude/skills/add-router/SKILL.md`: thêm bước
+  tạo báo cáo tiến độ. `docs/experiments/sw_ranking.md`: trỏ sang `progress-report/sw_ranking.tex`.
+
+#### Quy trình chạy
+
+```
+cd report;          .\build.ps1 -Export       # hoặc -Watch, -Only 04_sw_ranking, -Draft
+cd progress-report; .\build.ps1 -Doc sw_ranking
+```
+
+Kiểm tra trong phiên bằng `latexmk` trực tiếp (bash), vì PowerShell bị chặn trong phiên làm việc.
+
+#### Sự cố
+
+- `newtxtext` không có T5 (font thay thế sai); `txtt` không có Type 1 ở T5 nên MiKTeX sinh font bitmap,
+  chậm thêm khoảng 1 phút. Dùng `ptm` (Times) và `cmtt` (VNTT) của `vntex`.
+- `\code{...}` với `_` trong chú thích bảng làm hỏng file `.lot` ở lượt hai: đổi sang lệnh robust dùng
+  `\nolinkurl` (cho phép ngắt dòng sau `_ . / -`).
+- `latexmk -usepretex` thay cả lệnh pdflatex và làm mất dấu `\` trên Windows: thay bằng `buildmode.tex`.
+- Thử precompile preamble bằng `mylatexformat` (một lượt từ 5,4 s xuống 2,6 s) nhưng biblatex mất trích dẫn,
+  nên bỏ.
+- Chạy `build.ps1` trong PowerShell: "MiKTeX could not find the script engine 'perl'". `latexmk` của MiKTeX
+  cần perl trong PATH; Git for Windows có `Git\usr\bin\perl.exe` nhưng chỉ đưa `Git\cmd` vào PATH. Sửa:
+  `Initialize-Perl` trong `report/tools/build-common.ps1` tự nối thư mục đó (hoặc Strawberry Perl) vào PATH
+  của tiến trình build; không có perl thì báo cách cài.
+
+#### Kết quả
+
+Khóa luận 31 trang, báo cáo `sw_ranking` 6 trang, `random` 2 trang, không lỗi, không tràn lề ở khóa luận.
+Thời gian trên máy này: build đầy đủ từ đầu khoảng 1 phút (4 lượt pdflatex + 2 lần biber); sửa một chương
+là một lượt, 5–10 giây tùy tải máy; `-Only` một chương khoảng 4 giây mỗi lượt. Số trong PDF khớp
+`summary.json` (ví dụ `sw_ranking_arena` / MMLU: APGR 0,549, CPT(50%) 42,3%).
+
+#### Hạn chế và việc tiếp theo
+
+- Số liệu tính ngoài CLI (AUC leave-one-out, mốc độ dài prompt, hiệu trên tập câu chung) vẫn chép từ log,
+  đánh dấu †; script chẩn đoán cũ (`../progress-report/scripts/*.py`) mất cùng báo cáo cũ.
+- Mốc bài báo trong bảng gõ tay từ `paper_baselines.md`.
+- Thông tin bìa (tên, trường, giảng viên) còn là `\TODO`.
 
 ### 2026-11-14 — Nguồn `gpt4_judge` và nới kiểm tra tier
 

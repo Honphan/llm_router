@@ -1,4 +1,4 @@
-"""Token cost arithmetic (RouteLLM appendix D). Prices always come from ``configs/models/``."""
+"""Token cost arithmetic (RouteLLM appendix D). Prices are entered per model, never hard-coded."""
 
 from __future__ import annotations
 
@@ -35,16 +35,24 @@ def blended_usd_per_mtok(price: ModelPrice, tokens_in: float, tokens_out: float)
     return cost_usd(price, tokens_in, tokens_out) / total * 1e6
 
 
-def routed_cost_usd(
-    strong_fraction: float,
-    strong: ModelPrice,
-    weak: ModelPrice,
+def mixed_cost_usd(
+    shares: Mapping[str, float],
+    prices: Mapping[str, ModelPrice],
     tokens_in: float,
     tokens_out: float,
 ) -> float:
-    """Expected cost per query when ``strong_fraction`` of queries go to the strong model."""
-    if not 0.0 <= strong_fraction <= 1.0:
-        raise ValueError("strong_fraction must be in [0, 1]")
-    return strong_fraction * cost_usd(strong, tokens_in, tokens_out) + (
-        1.0 - strong_fraction
-    ) * cost_usd(weak, tokens_in, tokens_out)
+    """Expected cost per query when ``shares[role]`` of queries go to each role.
+
+    Shares must be in [0, 1] and sum to 1; every role with a share needs a price.
+    """
+    total = 0.0
+    for role, share in shares.items():
+        if not 0.0 <= share <= 1.0:
+            raise ValueError(f"share of '{role}' must be in [0, 1]")
+        if share and role not in prices:
+            raise ValueError(f"no price for role '{role}'")
+        if share:
+            total += share * cost_usd(prices[role], tokens_in, tokens_out)
+    if abs(sum(shares.values()) - 1.0) > 1e-9:
+        raise ValueError("shares must sum to 1")
+    return total

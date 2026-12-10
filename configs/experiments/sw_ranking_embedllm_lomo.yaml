@@ -1,0 +1,6 @@
+# sw_ranking on EmbedLLM, leave-models-out: 4 models tiered from val accuracy only, no refit (ADR 0007).
+include:
+  - sw_ranking_embedllm.yaml
+  - ../data/embedllm_lomo.yaml
+
+name: sw_ranking_embedllm_lomo

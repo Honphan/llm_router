@@ -1,0 +1,91 @@
+# EmbedLLM (HF RZ412/EmbedLLM): correct/incorrect labels of 112 models on 35,673 questions from
+# 10 benchmarks (MMLU, GPQA, MedMCQA, MathQA, ASDiv, SocialIQA, PIQA, GSM8K, TruthfulQA, LogiQA).
+# Shared data, split, tier and evaluation settings for every router / gate experiment.
+#   python -m llmrouter prepare-data --config configs/experiments/sw_ranking_embedllm.yaml
+# downloads ~3.3 GB (train.csv alone is 2.7 GB) once into data/raw/embedllm/.
+# Patterns below were checked on the real files (question_order.csv + head of train.csv,
+# 2026-12-10); see docs/experiments/log/khung.md.
+data:
+  source: embedllm
+  correctness_path: data/processed/embedllm_correctness.parquet
+  # Applied after the few-shot cut: drops ~185 PIQA goals that are bare phrases ("ice box").
+  min_prompt_chars: 16
+  # Set to e.g. 2000 for a fast run on a category-stratified sample of questions.
+  sample_questions: null
+  # Split by question group; tiers and routers use train, alpha / tau / hyper-parameters use
+  # val, reported numbers use test only.
+  splits: {train: 0.8, val: 0.1, test: 0.1}
+  # Removed from a prompt (then whitespace collapsed, case folded) to get its split group:
+  # the ~12 GPQA variants of one question (n-shot / zero-shot / CoT / generative; main within
+  # extended) differ only in prefix and choice order. 4,720 GPQA prompts -> 546 groups.
+  split_group_patterns: ['(?s)\n\s*Choices:.*$']
+  # Specialist (maths) models are not on the capability scale: excluded before tiering.
+  # Matches deepseek-math, llemma, MetaMath, WizardLM-Math, *-math-*, Sakura-...-Math, ...
+  exclude_models: [math, mathstral, metamath, wizardmath, llemma, prover]
+  n_tiers: 5
+  # Both right or both wrong: count as half a win each ("half") or ignore ("drop").
+  tie_policy: half
+  # Robustness protocols (ADR 0007), off by default; overlays in embedllm_lobo.yaml / _lomo.yaml.
+  # Every question of these eval.benchmark_groups goes to test (benchmark unseen in training).
+  holdout_groups: []
+  # Exact model names left out of tiering and battles; each gets the tier whose mean val
+  # accuracy is nearest (like a quick measurement of a new model) and can be used in eval.pairs.
+  holdout_models: []
+  prepare:
+    raw_dir: data/raw
+    downloads:
+      - base_url: https://huggingface.co/datasets/RZ412/EmbedLLM/resolve/main/
+        dir: embedllm
+        files: [train.csv, val.csv, test.csv, model_order.csv, question_order.csv]
+    tables:
+      - kind: embedllm
+        files: [embedllm/train.csv, embedllm/val.csv, embedllm/test.csv]
+        # Used only if the row files lack model_name / prompt columns (they have both).
+        model_file: embedllm/model_order.csv
+        question_file: embedllm/question_order.csv
+        output: data/processed/embedllm_correctness.parquet
+        # Few-shot prompts start with one of these; the question is the text after the last
+        # "Question:" / "Q:" (GSM8K: 5 solved examples, TruthfulQA: 6 Q/A pairs, GPQA n-shot:
+        # header only). Prompts with a passage first (ASDiv, LogiQA) do not match: kept whole.
+        fewshot_header_pattern: '^(?:Here are some example questions|Question:|Q:)'
+        question_pattern: '(?:^|[\n.])\s*(?:Question|Q):'
+        # Harness boilerplate a user would not type.
+        strip_patterns:
+          - '^The following are multiple choice questions \(with answers\) about [^\n]*\n'
+          - '^What is the correct answer to this question:'
+          - "\\s*Let's think step by step:?\\s*$"
+          - '\s*(?:Answer|A):\s*$'
+
+gate:
+  # Categories whose questions count as maths (regex, case-insensitive).
+  math_categories:
+    - '^gsm8k$'
+    - '^mathqa$'
+    - '^asdiv$'
+    - '^mmlu_(?:elementary|high_school|college)_mathematics$'
+    - '^mmlu_abstract_algebra$'
+
+eval:
+  # Pairs scored on the test split. A side is a model name from the data or "tier:K".
+  # A pair whose two sides land in one tier is skipped (reported in skipped_pairs).
+  pairs:
+    - {name: tier2_vs_tier5, strong: "tier:5", weak: "tier:2"}
+    - {name: tier3_vs_tier5, strong: "tier:5", weak: "tier:3"}
+    - {name: tier1_vs_tier4, strong: "tier:4", weak: "tier:1"}
+    - {name: llama3_70b_vs_8b, strong: meta-llama/Meta-Llama-3-70B-Instruct,
+       weak: meta-llama/Meta-Llama-3-8B-Instruct}
+  # Results are reported overall and per source benchmark (first matching regex).
+  benchmark_groups:
+    mmlu: '^mmlu_'
+    gpqa: '^gpqa_'
+    medmcqa: '^medmcqa$'
+    mathqa: '^mathqa$'
+    asdiv: '^asdiv$'
+    social_iqa: '^social_iqa$'
+    piqa: '^piqa$'
+    gsm8k: '^gsm8k$'
+    truthfulqa: '^truthfulqa'
+    logiqa: '^logiqa$'
+  min_group_questions: 30
+  random_seeds: 20
+  contamination_threshold: 0.95

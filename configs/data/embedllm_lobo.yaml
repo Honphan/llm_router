@@ -1,0 +1,7 @@
+# Leave-one-benchmark-out overlay (ADR 0007): include AFTER embedllm.yaml (or the experiment).
+# Every question of the held-out group goes to test; train / val hold the other 9 benchmarks,
+# so the test numbers of that group measure a benchmark the router never saw.
+# Rotate over the groups with `make lobo EXP=<router>_embedllm` (one experiment per group), or
+#   --set "data.holdout_groups=[medmcqa]" --set name=<router>_embedllm_lobo_medmcqa
+data:
+  holdout_groups: [gsm8k]

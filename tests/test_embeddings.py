@@ -101,6 +101,21 @@ def test_caching_embedder_shares_one_entry_per_text_set(tmp_path: Path) -> None:
     assert cached.embed([]).shape == (0, 2) and inner.calls == 1
 
 
+def test_caching_embedder_prime_serves_subsets_from_memory(tmp_path: Path) -> None:
+    from llmrouter.embeddings import CachingEmbedder
+
+    inner = CountingEmbedder()
+    cached = CachingEmbedder(inner, tmp_path)
+    cached.prime(["a", "bb", "ccc", "dddd"])
+    files = sorted(tmp_path.glob("*.npy"))
+    assert inner.calls == 1 and len(files) == 1
+    subset = cached.embed(["dddd", "a", "a"])  # subset of the corpus: no new call, no new file
+    assert subset[:, 0].tolist() == [4.0, 1.0, 1.0]
+    assert inner.calls == 1 and sorted(tmp_path.glob("*.npy")) == files
+    cached.embed(["a", "unseen"])  # outside the corpus: falls back to the disk cache
+    assert inner.calls == 2
+
+
 def test_sentence_transformer_embedder_with_fake_model(monkeypatch: pytest.MonkeyPatch) -> None:
     import sys
     import types

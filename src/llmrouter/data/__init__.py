@@ -1,1 +1,1 @@
-"""Battle schema, loading, filtering, model tiers, toy data and contamination checks."""
+"""Data formats, EmbedLLM loading, question splits, capability tiers and contamination checks."""

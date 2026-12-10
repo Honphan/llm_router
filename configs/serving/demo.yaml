@@ -1,0 +1,12 @@
+# Role configuration for 'route' (what the UI will write to SQLite in phase 3).
+#   python -m llmrouter route --config configs/serving/demo.yaml --prompt "..."
+# Remove a role (or its model) to try the 1- and 2-model configurations.
+serving:
+  router_experiment: experiments/sw_ranking_embedllm
+  gate_experiment: experiments/gate_embedllm
+  roles:
+    math: {model: qwen2.5-math:7b}
+    small: {model: llama3.1:8b, tier: 2}
+    strong: {model: llama3.3:70b, tier: 5}
+    # Desired share of non-maths questions sent to Strong (the "Saving <-> Quality" slider).
+    target_strong_pct: 25

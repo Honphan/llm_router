@@ -8,19 +8,38 @@ quả tổng hợp và bảng dữ liệu. Dùng làm xương sống khi viết 
 - **File này**: mỗi mốc đáng kể (router mới, nguồn dữ liệu mới, biến thể làm đổi kết luận) thêm một mục vào
   "Dòng thời gian"; mỗi lần `evaluate` có ý nghĩa thêm một dòng vào "Bảng kết quả tổng hợp"; mỗi nguồn dữ
   liệu mới thêm một dòng vào "Dữ liệu". Mới nhất ở trên.
-- **Log riêng** ở `log/`: một file cho mỗi thuật toán ([`log/sw_ranking.md`](log/sw_ranking.md)) và một file
-  cho phần dùng chung ([`log/khung.md`](log/khung.md)). Mọi thay đổi code, cấu hình, dữ liệu hay lần chạy
+- **Log riêng** ở `log/`: một file cho mỗi thuật toán ([`log/sw_ranking.md`](log/sw_ranking.md), [`log/logreg.md`](log/logreg.md)) và một file
+  cho phần dùng chung ([`log/khung.md`](log/khung.md)); cổng toán ở [`log/math_gate.md`](log/math_gate.md). Mọi thay đổi code, cấu hình, dữ liệu hay lần chạy
   thí nghiệm đều có một mục ở đó: mục tiêu, thay đổi, lệnh chạy, sự cố, kết quả, nhận xét, hạn chế.
 - **Quyết định** có phương án bị loại ghi thành ADR ở [`../decisions/`](../decisions/README.md); log chỉ
   tóm tắt và trỏ sang.
-- Số liệu chép từ `experiments/<tên>/eval/<benchmark>/summary.json` (do CLI ghi), luôn kèm router `random`
-  trên cùng benchmark và seed. Mốc bài báo lấy từ `.claude/skills/compare-experiments/paper_baselines.md`.
-  Ghi lệnh `--set` đầy đủ nếu có.
+- Số liệu chép từ `experiments/<tên>/eval/<cặp>/<bộ>/summary.json` (do CLI ghi), luôn kèm router `random`
+  trên cùng cặp, bộ và seed, và mốc `logreg`. Ghi lệnh `--set` đầy đủ nếu có.
 
 ## Dòng thời gian
 
-Cặp model ở mọi thí nghiệm thật: gpt-4-1106-preview (mạnh) / mixtral-8x7b-instruct-v0.1 (yếu). Random là
-trung bình ± CI 95% trên 20 seed, cùng benchmark đã lọc nhiễm chéo.
+Từ 2026-12-10: router 3 vai trò theo tier, dữ liệu EmbedLLM, benchmark là phần test của EmbedLLM theo từng
+bộ gốc. Trước đó: cặp gpt-4-1106-preview (mạnh) / mixtral-8x7b-instruct-v0.1 (yếu), dữ liệu Arena/judge.
+Random là trung bình ± CI 95% trên 20 seed, cùng benchmark đã lọc nhiễm chéo.
+
+### 2026-12-10 — Đổi khung sang router 3 vai trò theo tier (ADR 0006)
+
+- **Vấn đề của bước trước.** Khung gắn với một cặp model đặt tên cố định: đổi model là phải fit lại, và
+  benchmark RouteLLM chỉ có điểm của đúng cặp gpt-4 / Mixtral. Thiết kế mới (`docs/thiet-ke-3-vai-tro.md`)
+  cần ba vai trò Math / Small / Strong do người dùng chọn trên UI, không train lại khi đổi model. Ngoài ra
+  SW trên Arena cho `P(strong)` gần phẳng và MMLU tụt khi thêm judge (vấn đề mở 1–2 cũ).
+- **Cách giải quyết.** Giao diện router đổi sang `tier_scores` (5 tier, 1 = yếu), cặp tier chọn lúc chạy;
+  nguồn dữ liệu đổi sang EmbedLLM (112 model × ~36k câu, nhãn đúng/sai), tier theo độ chính xác trên phần
+  train, nhãn đúng/sai đổi thành trận giữa các tier; chia train/val/test theo câu; α là phân vị trên val.
+  Thêm cổng toán (logreg + mốc từ khoá), mốc `logreg` cho router, logic chọn vai trò cho cấu hình 1/2/3
+  model, stub cho API/SQLite/thư viện model/UI. Xoá Arena, judge, benchmark RouteLLM, dữ liệu toy.
+- **Kết quả.** 120 test offline xanh (sau một vòng rà soát sửa rò rỉ val/cổng toán và chia theo nội dung câu), kể cả vòng CLI trọn vẹn trên dữ liệu giả lập định dạng EmbedLLM
+  (prepare → fit → calibrate → evaluate → gate → route). Chưa có số liệu trên EmbedLLM thật.
+- **Vấn đề còn lại.** Chưa tải EmbedLLM: cột thật, mẫu prompt few-shot, danh sách category toán và nhóm
+  benchmark trong config là giả định cần kiểm tra bằng `info`. Báo cáo LaTeX chưa theo khung mới.
+- **Chi tiết.** [ADR 0006](../decisions/0006-three-roles-tier-router.md), [`log/khung.md`](log/khung.md),
+  [`log/sw_ranking.md`](log/sw_ranking.md), [`log/logreg.md`](log/logreg.md),
+  [`log/math_gate.md`](log/math_gate.md).
 
 ### 2026-11-14 — SW Ranking với dữ liệu Arena + judge
 
@@ -39,7 +58,7 @@ trung bình ± CI 95% trên 20 seed, cùng benchmark đã lọc nhiễm chéo.
   | --- | --- | --- | --- | --- | --- | --- | --- |
   | MT Bench, 73 câu | Arena + judge | 0,792 | 13,7% | 38,4% | 0,506 ± 0,022 | 49,3% / 78,4% | +0,144 [−0,011, +0,278] |
   | MMLU, 13.766 câu | Arena + judge | 0,510 | 46,2% | 76,0% | 0,501 ± 0,004 | 49,8% / 80,2% | −0,038 [−0,061, −0,014] |
-  | GSM8K, 1.301 câu | Arena + judge | 0,574 | 41,1% | 68,1% | 0,510 ± 0,005 | 48,0% / 78,7% | +0,067 [+0,014, +0,121] |
+  | GSM8K, 1.301 câu | Arena + judge | 0,574 | 41,0% | 68,1% | 0,510 ± 0,005 | 48,0% / 78,7% | +0,067 [+0,014, +0,121] |
 
   MT Bench và GSM8K tăng và sát dòng "Arena + judge" của bài báo (0,759 và 0,568) dù embedder khác.
 - **Vấn đề còn lại.** MMLU tụt về gần random và kém bản Arena-only, chưa rõ nguyên nhân. `P(strong)` vẫn
@@ -96,11 +115,12 @@ trung bình ± CI 95% trên 20 seed, cùng benchmark đã lọc nhiễm chéo.
 
 ## Bảng kết quả tổng hợp
 
-Mỗi lần `evaluate` có ý nghĩa một dòng, mới nhất ở trên.
+Mỗi lần `evaluate` có ý nghĩa một dòng, mới nhất ở trên. Các dòng trước 2026-12-10 thuộc khung cũ (cặp
+gpt-4 / Mixtral, Arena/judge); dữ liệu và thư mục `experiments/` của chúng đã xoá, số liệu giữ làm lịch sử.
 
 | Ngày | Thí nghiệm | Router | Dữ liệu fit | Benchmark | APGR | CPT(50%) | CPT(80%) | Bài báo (APGR) | Nhận xét | Log riêng |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-11-14 | sw_ranking_arena_judge (`--set eval.benchmark_name=gsm8k --set eval.benchmark_path=data/processed/bench_gsm8k.parquet`) | sw_ranking, bge-small-en-v1.5 | Arena 55k + judge 109k (fit 156.258 trận) | GSM8K, 1.301 câu (loại 18) | 0.574 (random 0.510 ± 0.005) | 41.1% (random 48.0%) | 68.1% (random 78.7%) | 0.568 | Hơn random và hơn Arena-only (0.509) rõ; sát bài báo. Trên 1.300 câu chung: 0.574 so với 0.507, CI 95% của hiệu [+0.014, +0.121] | [sw_ranking, 2026-11-14](log/sw_ranking.md) |
+| 2026-11-14 | sw_ranking_arena_judge (`--set eval.benchmark_name=gsm8k --set eval.benchmark_path=data/processed/bench_gsm8k.parquet`) | sw_ranking, bge-small-en-v1.5 | Arena 55k + judge 109k (fit 156.258 trận) | GSM8K, 1.301 câu (loại 18) | 0.574 (random 0.510 ± 0.005) | 41.0% (random 48.0%) | 68.1% (random 78.7%) | 0.568 | Hơn random và hơn Arena-only (0.509) rõ; sát bài báo. Trên 1.300 câu chung: 0.574 so với 0.507, CI 95% của hiệu [+0.014, +0.121] | [sw_ranking, 2026-11-14](log/sw_ranking.md) |
 | 2026-11-14 | sw_ranking_arena_judge (`--set eval.benchmark_name=mmlu --set eval.benchmark_path=data/processed/bench_mmlu.parquet`) | sw_ranking, bge-small-en-v1.5 | Arena 55k + judge 109k | MMLU, 13.766 câu (loại 276) | 0.510 (random 0.501 ± 0.004) | 46.2% (random 49.8%) | 76.0% (random 80.2%) | — (bài báo chỉ có Arena + gold: 0.603) | Gần random và **kém Arena-only** (0.549). Trên 13.765 câu chung: 0.510 so với 0.548, CI 95% của hiệu [−0.061, −0.014] | [sw_ranking, 2026-11-14](log/sw_ranking.md) |
 | 2026-11-14 | sw_ranking_arena_judge | sw_ranking, bge-small-en-v1.5 | Arena 55k + judge 109k | MT Bench, 73 câu (loại 7) | 0.792 (random 0.506 ± 0.022) | 13.7% (random 49.3%) | 38.4% (random 78.4%) | 0.759 | Hơn random rất rõ, sát bài báo. So với Arena-only (0.645) trên 72 câu chung: 0.789, CI 95% của hiệu [−0.011, +0.278], chỉ 72 câu nên chưa chắc chắn. Chi tiết ở log riêng | [sw_ranking, 2026-11-14](log/sw_ranking.md) |
 | 2026-11-11 | sw_ranking_arena (`--set eval.benchmark_name=mmlu --set eval.benchmark_path=data/processed/bench_mmlu.parquet`) | sw_ranking, bge-small-en-v1.5 | Arena 55k (fit 52.571 trận) | MMLU, 13.889 câu (loại 153) | 0.549 (random 0.499 ± 0.004) | 42.3% (random 49.8%) | 75.9% (random 80.1%) | 0.473 | Hơn random rõ; bài báo dùng embedder OpenAI nên không so trực tiếp | [sw_ranking, 2026-11-11](log/sw_ranking.md) |
@@ -112,17 +132,35 @@ Mỗi lần `evaluate` có ý nghĩa một dòng, mới nhất ở trên.
 
 | Ngày | Nguồn | Số trận | Mạnh thắng / hoà / yếu thắng | Chi phí | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
+| 2026-12-10 | EmbedLLM (HF `RZ412/EmbedLLM`) | 4.586.288 dòng thô → 3.995.376 cặp (35.673 câu × 112 model; nhãn trùng lấy trung bình); sau lọc 35.461 câu, train/val/test 28.502 / 3.528 / 3.431; 102 model sau khi loại 10 model toán | sinh trận giữa 5 tier: đúng thắng sai, cùng đúng/sai là hoà | 0 (tải ~3,3 GB) | Nguồn chính từ khung 3 vai trò. Gộp train/val/test gốc rồi chia lại theo câu. Model chuyên toán bị loại trước khi chia tier |
 | 2026-11-14 | `routellm/gpt4_judge_battles` (revision `2a1afe8d`) | 109.101 thô, 109.101 sau lọc ≥16 ký tự | GPT-4 thắng 10.136 / hoà 24.237 / Mixtral thắng 74.728 | 0 | Chỉ một cặp model (gpt-4-1106 đấu mixtral-8x7b), nhãn do GPT-4 chấm. 2.017 prompt trùng nguyên văn với Arena. Gộp với Arena thì tier đảo chiều (ADR 0005) |
-| 2026-11-11 | `lmarena-ai/arena-human-preference-55k` | 57.477 thô, 55.361 sau lọc ≥16 ký tự | model_a thắng 19.335 / hoà 17.120 / model_b thắng 18.906 | 0 | Khớp số dòng embedding của repo gốc (55.361). Benchmark MT Bench / MMLU / GSM8K lấy từ repo RouteLLM commit `0b64fdaf` |
+| 2026-11-11 | `lmarena-ai/arena-human-preference-55k` | 57.477 thô, 55.361 sau lọc ≥16 ký tự | model_a thắng 19.335 / hoà 17.120 / model_b thắng 18.906 | 0 | Khớp số dòng embedding của repo gốc (55.361). Benchmark MT Bench / MMLU / GSM8K lấy từ repo RouteLLM commit `0b64fdaf`. Đã xoá khỏi code ngày 2026-12-10 (cùng judge) |
 
 ## Vấn đề mở
 
 Những điểm chưa giải, là đầu vào cho bước tiếp theo (việc cụ thể theo dõi ở [`../ROADMAP.md`](../ROADMAP.md)).
 
+Khung 3 vai trò (từ 2026-12-10):
+
+- **A. Định dạng EmbedLLM**: đã tải đủ và chạy `info` ngày 2026-12-10 (5 tier, bảng ở
+  [`log/khung.md`](log/khung.md)); đã sửa nhãn trùng và bộ nhớ. Còn đo RAM lúc embed bge-m3 trên ~35k câu.
+- **E. Test cùng phân phối với train.** Thêm hai kiểm tra phụ (ADR 0007): giấu cả một bộ, giấu model khỏi
+  bước chia tier. Benchmark ngoài (LLMRouterBench, tập tự gán nhãn) vẫn chưa có.
+- **B. `P` phẳng (vấn đề 1 cũ) có thể còn**: cần quét `gamma`, `top_k`, `tie_policy` trên val với dữ liệu mới.
+- **C. Ngưỡng nhiễm chéo 0,95 (vấn đề 5 cũ)**: với EmbedLLM các câu cùng bộ rất giống nhau; xem số câu bị loại.
+- **D. Số tier** 3/5/7/10 chưa chọn (câu hỏi mở của thiết kế).
+
+Khung cũ (cặp gpt-4 / Mixtral; dữ liệu Arena/judge đã xoá, giữ làm tư liệu cho báo cáo):
+
 1. **`P(strong)` gần phẳng.** Với `gamma = 10` và embedder local, các ngưỡng α chỉ cách nhau 0,002–0,003.
-   Cần quét `gamma` và thử chỉ dùng top-k trận giống nhất.
-2. **MMLU tụt khi thêm dữ liệu judge** (0,549 → 0,510). Giả thuyết: tín hiệu của bản Arena-only một phần
-   đến từ độ dài prompt và mất đi khi dữ liệu judge chi phối. Chưa kiểm tra.
+   Đã chẩn đoán ngày 2026-11-15 ([`log/sw_ranking.md`](log/sw_ranking.md), tính ngoài CLI): số mẫu hiệu
+   dụng bằng 96% dữ liệu, do cosine của bge-small lệch tâm (hai prompt bất kỳ đã ≈ 0,46). Leave-one-out
+   trên dữ liệu fit cho `gamma` cỡ 1e8 là tốt nhất (AUC 0,740 → 0,770). Chưa sửa: cần thử `gamma` lớn hơn,
+   top-k, trừ vector trung bình, co về ước lượng toàn cục, và đo lại trên benchmark.
+2. **MMLU tụt khi thêm dữ liệu judge** (0,549 → 0,510). Chẩn đoán 2026-11-15 loại trừ nguyên nhân kernel:
+   trong phân phối dữ liệu fit router xếp hạng khá (AUC 0,74), nên đây là lệch phân phối giữa prompt judge
+   và câu trắc nghiệm. Giả thuyết về độ dài prompt vẫn chưa kiểm tra; chưa có dữ liệu gold trong miền như
+   bài báo dùng cho MMLU.
 3. **Đối chứng tier.** Chưa chạy phương án "tier chỉ tính từ Arena" (bị loại trong ADR 0005).
 4. **Embedder.** Chưa chạy `text-embedding-3-small` (cần khóa OpenAI, khoảng 0,05 USD) nên chưa tái hiện
    trực tiếp Bảng 1–3 bài báo.

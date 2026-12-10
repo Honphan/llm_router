@@ -1,4 +1,4 @@
-# Offline, deterministic embedder for toy runs and tests. No API key, no cost.
+# Offline, deterministic embedder for tests and quick smoke runs. No API key, no cost.
 embedder:
   name: hashing
   params:
