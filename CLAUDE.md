@@ -17,6 +17,8 @@ ADR 0006. Trạng thái và việc đang làm: @docs/ROADMAP.md
 - Cổng toán: `python -m llmrouter {gate-fit|gate-evaluate} --config configs/experiments/gate_embedllm.yaml`
 - Chọn vai trò cho câu hỏi: `python -m llmrouter route --config configs/serving/demo.yaml --prompt "..."`
 - Ghi đè cấu hình một lần: `--set router.params.gamma=5`, `--set data.sample_questions=2000`
+- App (ADR 0008): `make api` (`python -m llmrouter.api --config configs/serving/app.yaml`) rồi `make ui`
+  (Streamlit); cài thêm extra `app`; khoá mã hoá API key trong biến `LLMROUTER_SECRET_KEY`
 
 Thêm gói Python: sửa `pyproject.toml` rồi `uv pip install -e ".[...]"`. Không `pip install` lẻ.
 
@@ -31,7 +33,9 @@ Thêm gói Python: sửa `pyproject.toml` rồi `uv pip install -e ".[...]"`. Kh
 - `src/llmrouter/embeddings/` — `Embedder` + provider, cache theo (dữ liệu, embedder)
 - `src/llmrouter/evaluation/` — PGR, APGR, CPT; benchmark cặp model/tier từ bảng correctness; chỉ số cổng toán
 - `src/llmrouter/llm/` — chi phí token (client OpenAI ở giai đoạn 2)
-- `src/llmrouter/{api,store,library,ui}/` — stub cho giai đoạn 2–3 (FastAPI, SQLite, thư viện model, Streamlit)
+- `src/llmrouter/{api,store,library,ui}/` — app bản tối thiểu: FastAPI (`api/app.py`), SQLite + key mã hoá
+  (`store/`), tra tier và kiểm tra/gợi ý cấu hình (`library/`), Streamlit chỉ gọi API (`ui/`); gọi model ở
+  `llm/client.py`
 - `configs/` — embeddings/, data/ (`embedllm.yaml`: split, tier, cặp đánh giá), experiments/, serving/
 - `experiments/<tên>/` — đầu ra do CLI sinh ra (`router/`, `tiers.json`, `reference_scores.npz`, `eval/<cặp>/<bộ>/`)
 - `tests/synthetic.py` — dữ liệu giả lập định dạng EmbedLLM, **chỉ dùng trong test**

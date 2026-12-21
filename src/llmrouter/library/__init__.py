@@ -1,12 +1,31 @@
-"""Model library (phase 3, not implemented yet).
+"""Model library (phase 3, minimal version).
 
-* Model profiles: tier (from the training data, ``experiments/<router>/tiers.json``, or from
-  Quick measure), maths score, price, latency, mean tokens per answer, source and date.
-* Connection test and Quick measure: 50-100 general questions picked from the tier data (the
-  most tier-discriminating ones) + 20 GSM8K questions, mapped onto the training scale with
-  3-5 anchor models; background job with progress, 429 back-off and ``max_tokens``.
-* Role suggestions (Math by name patterns, Small / Strong by tier and price) and the
-  configuration checks (mandatory errors live in ``routing.roles.RoleConfig.validate``).
+* ``profiles``: tier of a model looked up in the training data
+  (``experiments/<router>/tiers.json``), exact or approximate (the user confirms), or by hand.
+* ``suggest``: configuration checks (mandatory errors from ``routing.roles.RoleConfig.validate``,
+  recommended rules as warnings), "usually fits role …" and the whole-library role suggestion.
 
-Design: ``docs/thiet-ke-3-vai-tro.md``, section "Thư viện model và Đo nhanh".
+Not implemented yet: Quick measure (50-100 general questions + 20 GSM8K questions mapped onto the
+training scale with anchor models) and maths scores; the connection test lives in the API.
+
+Design: ``docs/thiet-ke-3-vai-tro.md``, section "Thư viện model và Đo nhanh"; ADR 0008.
 """
+
+from llmrouter.library.profiles import TierMatch, TierTable
+from llmrouter.library.suggest import (
+    ConfigCheck,
+    LibraryModel,
+    check_config,
+    likely_role,
+    suggest_roles,
+)
+
+__all__ = [
+    "ConfigCheck",
+    "LibraryModel",
+    "TierMatch",
+    "TierTable",
+    "check_config",
+    "likely_role",
+    "suggest_roles",
+]

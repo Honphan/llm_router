@@ -8,7 +8,7 @@ LOBO_GROUPS ?= mmlu gpqa medmcqa mathqa asdiv social_iqa piqa gsm8k truthfulqa l
 # Extra overrides for every step, e.g. LOBO_SET="$(SMOKE_SET)" for a quick pass.
 LOBO_SET ?=
 
-.PHONY: test lint run smoke lobo
+.PHONY: test lint run smoke lobo api ui
 
 test:
 	$(PYTHON) -m pytest -q -m "not slow and not network"
@@ -42,3 +42,12 @@ lobo:
 	  $(PYTHON) -m llmrouter calibrate --config $$cfg $$over && \
 	  $(PYTHON) -m llmrouter evaluate --config $$cfg $$over || exit 1; \
 	done
+
+# Router API + Streamlit UI (ADR 0008); start `make api` first, then `make ui` in another shell.
+APP_CONFIG ?= configs/serving/app.yaml
+api:
+	$(PYTHON) -m llmrouter.api --config $(APP_CONFIG)
+
+ui:
+	LLMROUTER_CONFIG=$(APP_CONFIG) $(PYTHON) -m streamlit run src/llmrouter/ui/app.py \
+	  --server.address 127.0.0.1 --browser.gatherUsageStats false

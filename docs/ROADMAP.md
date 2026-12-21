@@ -9,9 +9,10 @@ vào mọi phiên qua CLAUDE.md. Thiết kế đầy đủ: `docs/thiet-ke-3-vai
 Mỗi giai đoạn chỉ bắt đầu khi giai đoạn trước qua cổng kiểm tra. Chỉ giai đoạn 4 cần host model.
 
 1. **Dữ liệu và router** — EmbedLLM → tier battles, 5 tier, SW Ranking, cổng toán, mốc logreg (laptop).
-   ← đang làm: khung + code xong (2026-12-10), chưa chạy trên dữ liệu thật.
+   ← đang làm: khung + code xong, dữ liệu EmbedLLM đã chia tier (2026-12-10); chạy đầy đủ bge-small (2026-12-13): SW hơn random nhưng kém logreg có ý nghĩa; G1 chưa qua.
    *Cổng*: SW và cổng toán thắng random và logistic regression trên val.
 2. **Router API** — FastAPI `/v1/chat/completions`, cấu hình SQLite, dự phòng, log chi phí (`api/`, `store/`).
+   ← bản tối thiểu xong (2026-12-13, ADR 0008), chưa kiểm cổng với model thật.
    *Cổng*: tập test qua API khớp kết quả `evaluate`.
 3. **Giao diện và Thư viện model** — Streamlit 4 màn hình, Kiểm tra kết nối, Đo nhanh, gợi ý cấu hình
    (`ui/`, `library/`). *Cổng*: cấu hình 1, 2, 3 model định tuyến đúng (test tầng 1).
@@ -28,14 +29,15 @@ Mỗi giai đoạn chỉ bắt đầu khi giai đoạn trước qua cổng kiể
 | `logreg` | xong, có test | `docs/experiments/logreg.md`, log `log/logreg.md` | mốc bắt buộc của cổng G1 |
 | cổng toán `logreg` / `keyword` | xong, có test | `docs/experiments/math_gate.md`, log `log/math_gate.md` | τ theo precision trên val |
 | `matrix_factorization` | chưa bắt đầu | — | giai đoạn 5, CPU được |
-| API, SQLite, thư viện model, UI | stub | `src/llmrouter/{api,store,library,ui}` | giai đoạn 2–3 |
+| API, SQLite, thư viện model, UI | bản tối thiểu, có test | ADR 0008, log `log/khung.md` | làm song song giai đoạn 1 (2026-12-13); `make api`, `make ui`; chưa Đo nhanh, chưa thử model thật |
 
 ## Việc tiếp theo của giai đoạn 1
 
-- `prepare-data` (tải ~3,3 GB) → `info`: config đã chỉnh theo mẫu thật (2026-12-10); kiểm số câu mỗi phần,
-  tier của các model trong `eval.pairs` và overlay giấu model, RAM.
+- ~~`prepare-data` → `info`~~ xong 2026-12-10: 35.673 câu × 112 model; train/val/test 28.502 / 3.528 / 3.431;
+  5 tier trên 102 model; 4 cặp trong `eval.pairs` là tier 5 / tier 4 (`log/khung.md`). Còn đo RAM khi embed bge-m3.
 - Kiểm tra phụ (ADR 0007): giấu bộ (`*_embedllm_lobo.yaml`, xoay 10 bộ), giấu model (`*_embedllm_lomo.yaml`).
-- `make smoke` (2000 câu, bge-small), rồi chạy đầy đủ với bge-m3 (hỏi trước: lâu trên CPU).
+- ~~`make smoke`~~ xong 2026-12-12; ~~chạy đầy đủ bge-small~~ xong 2026-12-13 (`*_full_small`, LOG.md vấn đề
+  mở B, C, F, H, I, J). Tiếp: quét `gamma`/`top_k` trên val (dùng lại cache), mốc trung bình theo bộ; bge-m3 sau.
 - Chọn số tier trên val: 3, 5, 7, 10 (`--set data.n_tiers=…`); quét `gamma`, `top_k`; `tie_policy` half/drop.
 - Báo cáo LaTeX (`report/`) chưa cập nhật theo khung mới.
 

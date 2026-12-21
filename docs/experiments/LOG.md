@@ -22,6 +22,50 @@ Từ 2026-12-10: router 3 vai trò theo tier, dữ liệu EmbedLLM, benchmark l�
 bộ gốc. Trước đó: cặp gpt-4-1106-preview (mạnh) / mixtral-8x7b-instruct-v0.1 (yếu), dữ liệu Arena/judge.
 Random là trung bình ± CI 95% trên 20 seed, cùng benchmark đã lọc nhiễm chéo.
 
+### 2026-12-13 — Router API + giao diện Streamlit (bản tối thiểu)
+
+- **Vấn đề của bước trước.** Router và cổng toán chỉ dùng được qua CLI (`route`), cấu hình vai trò là
+  YAML. Chưa có cách chọn model cho từng vai, chat qua router, hay đo chi phí thực tế.
+- **Cách giải quyết.** FastAPI tương thích OpenAI + SQLite (thư viện model, cấu hình, log từng câu, 👍/👎)
+  và Streamlit 4 màn hình chỉ gọi qua API. Lõi định tuyến giữ nguyên: API nạp thí nghiệm đã `fit` /
+  `calibrate` / `gate-fit` và gọi `RoleRouter.decide`. Tier tra từ `tiers.json`; chưa có Đo nhanh
+  ([ADR 0008](../decisions/0008-router-api-and-ui.md)).
+- **Kết quả.** 208 test xanh. Với `sw_ranking_full_small` + `gate_full_small`, cả bốn màn hình chạy nối với
+  API thật, và việc định tuyến cùng dự phòng hoạt động. Chưa thử với model thật vì máy không chạy Ollama.
+- **Vấn đề còn lại.** `P` phẳng thể hiện rõ trên UI: α cho 20–80% Strong chỉ chênh 0,006. Còn thiếu Đo
+  nhanh, "So sánh với Strong" và xác thực người dùng.
+- **Chi tiết.** [`log/khung.md`](log/khung.md).
+
+### 2026-12-13 — Chạy đầy đủ EmbedLLM (bge-small): SW kém logreg, router chủ yếu nhận ra bộ
+
+- **Vấn đề của bước trước.** Smoke 2.000 câu quá nhỏ (193 câu test): SW ≈ logreg và cặp Llama-3 70B / 8B
+  ≈ random đều chưa chắc.
+- **Cách giải quyết.** Chạy toàn bộ dữ liệu với cùng embedder bge-small, siêu tham số mặc định (13,5 phút,
+  GPU); thêm bootstrap ghép cặp cho hiệu SW − logreg và chẩn đoán theo bộ (ngoài CLI).
+- **Kết quả.** Trên 3.134 câu test: SW APGR 0,671 / 0,637 / 0,625 / 0,579 (tier 4/1, 5/2, 5/3, Llama-3
+  70B/8B), random ≈ 0,50, logreg 0,683 / 0,648 / 0,637 / 0,592. SW hơn random ở mọi cặp, kể cả cặp tier kề
+  nhau (vấn đề G của smoke là do mẫu nhỏ), nhưng **kém logreg có ý nghĩa** (−0,011 đến −0,013, CI 95% không
+  chứa 0). Cổng toán precision / recall 0,953 / 0,979 (keyword 0,627 / 0,653).
+- **Vấn đề còn lại.** `P` của SW vẫn phẳng. 54–67% phương sai `P` nằm giữa các bộ, và một điểm số "chỉ biết
+  bộ" (oracle trên test) cho APGR cao hơn SW: router chủ yếu nhận ra bộ khó, ít xếp hạng được câu trong bộ.
+  APGR theo bộ vô nghĩa khi Strong ≈ Small (asdiv, social_iqa). Nhiễm chéo loại 8,7% câu test.
+- **Chi tiết.** [`log/sw_ranking.md`](log/sw_ranking.md), [`log/logreg.md`](log/logreg.md),
+  [`log/math_gate.md`](log/math_gate.md).
+
+### 2026-12-12 — Smoke đầu tiên của khung 3 vai trò trên EmbedLLM thật
+
+- **Vấn đề của bước trước.** Khung và dữ liệu đã sẵn (5 tier, 2026-12-10) nhưng chưa có số liệu thật.
+- **Cách giải quyết.** Chạy `random`, `sw_ranking`, `logreg` và cổng toán trên mẫu 2.000 câu với bge-small
+  (tương đương `make smoke`), siêu tham số mặc định, khoảng 9 phút trên CPU.
+- **Kết quả.** Pipeline thông. Trên 193 câu test: cặp tier xa (4/1, 5/2, 5/3) SW đạt APGR 0,61–0,67, logreg
+  0,59–0,68, random 0,49–0,50, tức SW hơn random nhưng **ngang logreg**. Cặp model thật Llama-3 70B / 8B
+  (tier 5/4 kề nhau): SW 0,504, logreg 0,504, random 0,507 ± 0,026. Cổng toán precision / recall 0,955 /
+  0,955 so với keyword 0,591 / 0,591.
+- **Vấn đề còn lại.** `P` của SW vẫn phẳng (α cho 20–80% Strong chỉ cách nhau 0,007); cặp tier kề nhau
+  không tách được; mẫu quá nhỏ để chọn siêu tham số hay xem theo bộ (chỉ MMLU đủ 30 câu).
+- **Chi tiết.** [`log/sw_ranking.md`](log/sw_ranking.md), [`log/logreg.md`](log/logreg.md),
+  [`log/math_gate.md`](log/math_gate.md).
+
 ### 2026-12-10 — Đổi khung sang router 3 vai trò theo tier (ADR 0006)
 
 - **Vấn đề của bước trước.** Khung gắn với một cặp model đặt tên cố định: đổi model là phải fit lại, và
@@ -120,6 +164,11 @@ gpt-4 / Mixtral, Arena/judge); dữ liệu và thư mục `experiments/` của c
 
 | Ngày | Thí nghiệm | Router | Dữ liệu fit | Benchmark | APGR | CPT(50%) | CPT(80%) | Bài báo (APGR) | Nhận xét | Log riêng |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-13 | sw_ranking_full_small (`--set embedder.params.model=BAAI/bge-small-en-v1.5 --set embedder.params.dim=384`) | sw_ranking, bge-small, mặc định | EmbedLLM train: 28.502 câu, 710.176 dòng trận, 5 tier | EmbedLLM test, all 3.134 câu (loại 297); tier 5 / tier 2 | 0,637 (random 0,499 ± 0,004; logreg 0,648) | 32,9% (random 50,2%; logreg 32,6%) | 59,9% (random 80,1%; logreg 58,6%) | — | Hơn random; kém logreg có ý nghĩa: −0,011 [−0,016, −0,006]. Tier 4/1: 0,671 (logreg 0,683); tier 5/3: 0,625 (0,637) | [sw_ranking, 2026-12-13](log/sw_ranking.md) |
+| 2026-12-13 | sw_ranking_full_small (như trên) | sw_ranking, bge-small, mặc định | như trên | EmbedLLM test, all 3.134 câu; Llama-3-70B-I / 8B-I | 0,579 (random 0,499 ± 0,010; logreg 0,592) | 38,3% (random 49,7%; logreg 36,2%) | 68,8% (random 79,7%; logreg 67,0%) | — | Cặp tier kề nhau hơn random rõ (smoke chưa thấy); kém logreg −0,013 [−0,026, −0,001] | [sw_ranking, 2026-12-13](log/sw_ranking.md) |
+| 2026-12-13 | sw_ranking_full_small (như trên) | sw_ranking, bge-small, mặc định | như trên | EmbedLLM test, mmlu 1.240 câu; Llama-3-70B-I / 8B-I | 0,499 (random 0,505 ± 0,012; logreg 0,533) | 48,8% (random 48,7%; logreg 41,7%) | 77,0% (random 79,4%; logreg 78,0%) | — | Trong MMLU SW không hơn random; logreg hơn | [sw_ranking, 2026-12-13](log/sw_ranking.md) |
+| 2026-12-12 | sw_ranking_smoke (`--set data.sample_questions=2000 --set embedder.params.model=BAAI/bge-small-en-v1.5 --set embedder.params.dim=384`) | sw_ranking, bge-small, mặc định | EmbedLLM mẫu: 1.604 câu train, 40.148 dòng trận | EmbedLLM test, all 193 câu; tier 5 / tier 2 | 0,625 (random 0,504 ± 0,013; logreg 0,615) | 38,3% (random 49,6%; logreg 35,8%) | 59,1% (random 78,2%; logreg 57,5%) | — | Hơn random, ngang logreg. Tier 4/1: 0,666 (logreg 0,678); tier 5/3: 0,605 (0,593) | [sw_ranking, 2026-12-12](log/sw_ranking.md) |
+| 2026-12-12 | sw_ranking_smoke (như trên) | sw_ranking, bge-small, mặc định | như trên | EmbedLLM test, all 193 câu; Llama-3-70B-I / 8B-I | 0,504 (random 0,507 ± 0,026; logreg 0,504) | 47,7% (random 48,8%; logreg 47,2%) | 71,0% (random 76,2%; logreg 68,9%) | — | Cặp tier kề nhau: cả hai router ≈ random | [sw_ranking, 2026-12-12](log/sw_ranking.md) |
 | 2026-11-14 | sw_ranking_arena_judge (`--set eval.benchmark_name=gsm8k --set eval.benchmark_path=data/processed/bench_gsm8k.parquet`) | sw_ranking, bge-small-en-v1.5 | Arena 55k + judge 109k (fit 156.258 trận) | GSM8K, 1.301 câu (loại 18) | 0.574 (random 0.510 ± 0.005) | 41.0% (random 48.0%) | 68.1% (random 78.7%) | 0.568 | Hơn random và hơn Arena-only (0.509) rõ; sát bài báo. Trên 1.300 câu chung: 0.574 so với 0.507, CI 95% của hiệu [+0.014, +0.121] | [sw_ranking, 2026-11-14](log/sw_ranking.md) |
 | 2026-11-14 | sw_ranking_arena_judge (`--set eval.benchmark_name=mmlu --set eval.benchmark_path=data/processed/bench_mmlu.parquet`) | sw_ranking, bge-small-en-v1.5 | Arena 55k + judge 109k | MMLU, 13.766 câu (loại 276) | 0.510 (random 0.501 ± 0.004) | 46.2% (random 49.8%) | 76.0% (random 80.2%) | — (bài báo chỉ có Arena + gold: 0.603) | Gần random và **kém Arena-only** (0.549). Trên 13.765 câu chung: 0.510 so với 0.548, CI 95% của hiệu [−0.061, −0.014] | [sw_ranking, 2026-11-14](log/sw_ranking.md) |
 | 2026-11-14 | sw_ranking_arena_judge | sw_ranking, bge-small-en-v1.5 | Arena 55k + judge 109k | MT Bench, 73 câu (loại 7) | 0.792 (random 0.506 ± 0.022) | 13.7% (random 49.3%) | 38.4% (random 78.4%) | 0.759 | Hơn random rất rõ, sát bài báo. So với Arena-only (0.645) trên 72 câu chung: 0.789, CI 95% của hiệu [−0.011, +0.278], chỉ 72 câu nên chưa chắc chắn. Chi tiết ở log riêng | [sw_ranking, 2026-11-14](log/sw_ranking.md) |
@@ -146,9 +195,22 @@ Khung 3 vai trò (từ 2026-12-10):
   [`log/khung.md`](log/khung.md)); đã sửa nhãn trùng và bộ nhớ. Còn đo RAM lúc embed bge-m3 trên ~35k câu.
 - **E. Test cùng phân phối với train.** Thêm hai kiểm tra phụ (ADR 0007): giấu cả một bộ, giấu model khỏi
   bước chia tier. Benchmark ngoài (LLMRouterBench, tập tự gán nhãn) vẫn chưa có.
-- **B. `P` phẳng (vấn đề 1 cũ) có thể còn**: cần quét `gamma`, `top_k`, `tie_policy` trên val với dữ liệu mới.
-- **C. Ngưỡng nhiễm chéo 0,95 (vấn đề 5 cũ)**: với EmbedLLM các câu cùng bộ rất giống nhau; xem số câu bị loại.
+- **B. `P` phẳng (vấn đề 1 cũ) vẫn còn** trên toàn bộ dữ liệu (2026-12-13: α cho 20/50/80% Strong 0,6005 /
+  0,5978 / 0,5950; logreg trải rộng gấp ~10 lần): quét `gamma`, `top_k`, `tie_policy` trên val.
+- **C. Ngưỡng nhiễm chéo 0,95 (vấn đề 5 cũ)**: toàn bộ dữ liệu với bge-small loại 297 / 3.431 câu test (8,7%)
+  và 280 câu val (smoke: 2,5%). Chưa xem câu bị loại thuộc bộ nào, có phải bản sao gần thật hay không.
 - **D. Số tier** 3/5/7/10 chưa chọn (câu hỏi mở của thiết kế).
+- **F. SW kém logreg có ý nghĩa** (2026-12-13): −0,011 đến −0,013 APGR ở cả 4 cặp, CI 95% không chứa 0. Cổng
+  G1 chưa qua.
+- **G. ~~Cặp tier kề nhau ≈ random~~** (smoke): trên toàn bộ dữ liệu SW 0,579 so với random 0,499 ± 0,010 ở
+  Llama-3 70B / 8B; đã giải, do mẫu nhỏ.
+- **H. Nhãn cổng toán theo bộ gốc** (gsm8k/mathqa/asdiv): precision 0,955 có thể chỉ là nhận dạng định dạng
+  bộ; cần kiểm bằng lobo và câu toán ngoài EmbedLLM.
+- **I. Router chủ yếu nhận ra bộ** (2026-12-13, ngoài CLI): 54–67% phương sai `P` của SW nằm giữa các bộ; một
+  điểm số chỉ bằng mức lợi trung bình của bộ cho APGR cao hơn SW ở cả 4 cặp. Cần mốc "trung bình theo bộ"
+  học trên train, và báo APGR trong từng bộ như số chính.
+- **J. APGR theo bộ vô nghĩa khi Strong ≈ Small** (asdiv, social_iqa, gpqa của Llama: |gap| ≤ 0,03; APGR
+  0,05–0,80, CI bootstrap ±1–3). Cần quy ước bỏ hoặc gắn cờ theo ngưỡng gap (sửa `evaluation/` → ADR).
 
 Khung cũ (cặp gpt-4 / Mixtral; dữ liệu Arena/judge đã xoá, giữ làm tư liệu cho báo cáo):
 

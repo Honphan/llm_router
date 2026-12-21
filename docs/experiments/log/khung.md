@@ -9,6 +9,7 @@ Quyết định có phương án bị loại ghi thành ADR ở `docs/decisions/
 
 | Ngày | Thay đổi | ADR | Ảnh hưởng tới số liệu cũ |
 | --- | --- | --- | --- |
+| 2026-12-13 | Router API (FastAPI) + SQLite + UI Streamlit bản tối thiểu (`api/`, `store/`, `library/`, `ui/`, `llm/client.py`); `fakes.py` cho test | 0008 | không; chỉ đọc `experiments/` |
 | 2026-12-10 | tải EmbedLLM thật; nhãn trùng (câu, model) lấy trung bình thay vì giữ dòng đầu; chia tier lần đầu | 0007 | chưa có số liệu theo khung mới |
 | 2026-12-10 | config EmbedLLM theo dữ liệu thật (cắt few-shot, bỏ boilerplate, 10 nhóm bộ, câu toán); chia theo nhóm câu; giấu bộ / giấu model | 0007 | chưa có số liệu theo khung mới |
 | 2026-12-10 | sửa sau rà soát: chia theo nội dung câu, lọc nhiễm chéo cả val và cổng toán, α trên câu không phải toán, kiểm tier so với `tiers.json`, embed một lần mỗi bước, `evaluate` không dừng vì một tập con | 0006 | chưa có số liệu theo khung mới |
@@ -19,6 +20,77 @@ Quyết định có phương án bị loại ghi thành ADR ở `docs/decisions/
 | 2026-11-11 | khung cơ bản chạy end-to-end offline với router `random`; APGR hình thang | 0003, 0004 | chưa có số liệu trước đó |
 
 ## Nhật ký
+
+### 2026-12-13 — Router API, SQLite và giao diện Streamlit (bản tối thiểu)
+
+#### Mục tiêu / vấn đề cần giải
+
+Có ứng dụng để chọn model cho từng vai trò, chat qua router và theo dõi chi phí (giai đoạn 2–3 của
+thiết kế), dùng lõi định tuyến hiện có mà không sửa. Làm song song với giai đoạn 1 theo lựa chọn của người
+dùng ([ADR 0008](../../decisions/0008-router-api-and-ui.md)).
+
+#### Thay đổi
+
+- `store/db.py`, `store/crypto.py`: SQLite (`models`, `profiles`, `config` có lịch sử, `requests`,
+  `feedback`); API key mã hoá Fernet, khoá từ biến môi trường `secrets.env_var`.
+- `library/profiles.py`: tra tier trong `tiers.json`, khớp đúng tên chuẩn hoá hoặc gần đúng (`difflib`, cùng
+  cỡ tham số, trừ 0,25 khi khác phiên bản chính). `library/suggest.py`: lỗi bắt buộc từ
+  `RoleConfig.validate`, cảnh báo theo bảng quy tắc của thiết kế, gợi ý vai trò cho cả thư viện.
+- `llm/client.py`: gọi `/chat/completions` bằng httpx, retry 429/5xx với backoff mũ, token ước lượng khi
+  endpoint không trả `usage`.
+- `api/app.py` (+ `__main__.py`): `/v1/chat/completions` (định tuyến bằng `pipeline.build_role_router` +
+  `RoleRouter.decide`, dự phòng Math/Strong → Small, Small → Strong, trường `routing`), `/v1/models`,
+  `/api/{status,tiers,models,config,feedback,stats}`.
+- `ui/`: Streamlit 4 trang (Chat, Cấu hình vai trò, Thư viện model, Thống kê), chỉ gọi API qua `ui/client.py`.
+- `configs/serving/app.yaml`; `pyproject.toml` extra `app`; `make api`, `make ui` (nghe `127.0.0.1`).
+- Test: `test_{api,db,crypto,profiles,suggest,llm_client,ui_client,ui_pages}.py`; gate/router giả lập của
+  `test_roles.py` chuyển sang `tests/fakes.py`.
+
+#### Quy trình chạy
+
+```bash
+uv pip install -e ".[dev,app,hf]"
+python -m pytest -q -m "not slow and not network"          # 208 passed
+python -m llmrouter.api --config configs/serving/app.yaml   # hoặc make api
+streamlit run src/llmrouter/ui/app.py                       # hoặc make ui
+```
+
+Kiểm tra tay với `sw_ranking_smoke` + `gate_smoke` rồi `sw_ranking_full_small` + `gate_full_small` (DB tạm,
+không có Ollama trên máy): thêm 3 model, gợi ý cấu hình, chat 3 câu, xem 4 trang bằng `AppTest` nối API thật.
+
+#### Sự cố
+
+- Khớp tên `llama3:70b` xếp `Llama-2-70b-chat` trên `Meta-Llama-3-70B` (tên chuẩn hoá gần như trùng): thêm
+  phạt khi khác phiên bản chính.
+- Streamlit mặc định nghe mọi địa chỉ mạng: `make ui` đặt `--server.address 127.0.0.1`.
+- Rà soát (agent code-reviewer) tìm ra và đã sửa, mỗi mục có test hồi quy:
+  - key bị lộ qua thân lỗi 401 của endpoint (vào log, bảng `requests`, response): giờ được lọc;
+  - đổi base URL thì key cũ bị gửi tới host mới: giờ key bị xoá; base URL chỉ nhận http(s) có host;
+  - API không kiểm header Host: thêm `TrustedHostMiddleware` (`api.allowed_hosts`); lỗi 422 lặp lại body có
+    key: thêm handler bỏ `input`;
+  - giải mã key thất bại, URL hỏng, key không-ASCII làm 500 và bỏ qua dự phòng: đổi thành lỗi có kiểm soát;
+  - UI báo đã gửi 👍/👎 kể cả khi lỗi;
+  - `stream=true` bị bỏ qua âm thầm: giờ trả 400;
+  - `update_model` không nguyên tử; `recent`/`limit` không giới hạn;
+  - lý do dự phòng không được lưu: thêm cột `fallback_error`.
+
+#### Kết quả
+
+Toàn bộ test xanh (120 → 208). Với các thí nghiệm smoke, câu toán sang Math (p_math 0,95 ≥ τ 0,72). Hai câu
+thường đều sang Small vì `P` phẳng: 0,600 và 0,596 so với α 0,603 ở 25% Strong. Model không gọi được thì
+dự phòng được thử, câu lỗi được ghi log (HTTP 502). Với `sw_ranking_full_small`, α cho 20/50/80% Strong là
+0,6005 / 0,5978 / 0,5950. Thanh trượt hoạt động, nhưng cả dải `P` chỉ rộng khoảng 0,006.
+
+#### Nhận xét
+
+`P` phẳng (vấn đề mở B) lộ ra rõ trên UI: α đổi ở chữ số thứ ba. Định tuyến vẫn đúng theo thứ hạng, nhưng
+con số khó giải thích với người dùng.
+
+#### Hạn chế và việc tiếp theo
+
+Chưa có Đo nhanh và điểm toán, "So sánh với Strong", giá máy/giờ, streaming, xác thực. Chi phí "gửi hết
+Strong" dùng cùng số token nên thấp hơn thực tế. Cần thử với Ollama thật (Kiểm tra kết nối, chat có câu trả
+lời) và so `sw_ranking_full_small` với `logreg_full_small` trong app.
 
 ### 2026-12-10 — Tải EmbedLLM và chia tier lần đầu
 
