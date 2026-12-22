@@ -1,140 +1,167 @@
+"""Tests for data/tiers.py: accuracy -> tiers, tier battles, per-prompt win tensors."""
+
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
 import pytest
-from sklearn.linear_model import LogisticRegression
 
 from llmrouter.data.tiers import (
     assign_tiers,
-    check_pair,
-    compute_ratings,
-    resolve_model,
-    segment_tiers,
+    battles_to_tensor,
+    compute_tiers,
+    exclude_models,
+    model_accuracy,
+    tier_battles,
+    tier_correctness,
+    tier_members,
 )
-from llmrouter.data.toy import toy_model_strengths
+from synthetic import SPECIALIST, model_abilities
 
 
-def _battle(a: str, b: str, winner: str, weight: float = 1.0) -> dict[str, object]:
-    return {
-        "prompt": "p",
-        "model_a": a,
-        "model_b": b,
-        "winner": winner,
-        "source": "t",
-        "weight": weight,
-    }
+def _table(rows: list[tuple[str, str, float]]) -> pd.DataFrame:
+    """Correctness rows from (prompt_id, model, correct); prompt text = 'text of <id>'."""
+    frame = pd.DataFrame(rows, columns=["prompt_id", "model", "correct"])
+    frame["prompt"] = "text of " + frame["prompt_id"]
+    frame["category"] = "c"
+    return frame[["prompt_id", "prompt", "category", "model", "correct"]]
 
 
-def test_two_models_match_closed_form() -> None:
-    # A beats B in 3 of 4 games. With prior c the MM fixed point has strength ratio
-    # (wins_a + c) / (wins_b + c) only approximately, so compare against the no-prior limit.
-    battles = pd.DataFrame([_battle("A", "B", "model_a")] * 3 + [_battle("A", "B", "model_b")])
-    ratings = compute_ratings(battles, prior=1e-9)
-    assert ratings["A"] - ratings["B"] == pytest.approx(400 * np.log10(3.0), abs=1e-3)
+# ------------------------------------------------------------------------ tiers
+def test_model_accuracy() -> None:
+    table = _table([("q1", "a", 1), ("q2", "a", 0), ("q1", "b", 1), ("q2", "b", 1)])
+    assert model_accuracy(table) == {"a": 0.5, "b": 1.0}
 
 
-def test_tie_counts_as_half_a_win_and_weight_scales() -> None:
-    ties = pd.DataFrame([_battle("A", "B", "tie")] * 4)
-    ratings = compute_ratings(ties)
-    assert ratings["A"] == pytest.approx(ratings["B"], abs=1e-6)
-
-    repeated = pd.DataFrame([_battle("A", "B", "model_a")] * 3 + [_battle("A", "B", "model_b")])
-    weighted = pd.DataFrame([_battle("A", "B", "model_a", 3.0), _battle("A", "B", "model_b")])
-    assert compute_ratings(repeated) == pytest.approx(compute_ratings(weighted))
-
-
-def test_ratings_match_logistic_regression_reference() -> None:
-    """Bradley-Terry MLE equals an unregularised logistic regression on +1/-1 indicators."""
-    rng = np.random.default_rng(0)
-    models = ["m0", "m1", "m2", "m3"]
-    strength = np.array([1.5, 0.5, 0.0, -1.0])
-    a = rng.integers(0, 4, size=4000)
-    b = (a + rng.integers(1, 4, size=4000)) % 4
-    a_wins = rng.random(4000) < 1 / (1 + np.exp(-(strength[a] - strength[b])))
-    battles = pd.DataFrame(
-        {
-            "prompt": "p",
-            "model_a": np.array(models)[a],
-            "model_b": np.array(models)[b],
-            "winner": np.where(a_wins, "model_a", "model_b"),
-            "source": "t",
-            "weight": 1.0,
-        }
+def test_exclude_models_by_regex() -> None:
+    kept, excluded = exclude_models(
+        ["meta/Llama-3-8B", "deepseek/deepseek-math-7b", "x/MetaMath-7B", "EleutherAI/llemma_7b"],
+        ["math", "llemma"],
     )
-    ratings = compute_ratings(battles, prior=1e-9)
-    ours = np.array([ratings[m] for m in models]) * np.log(10) / 400
-    ours -= ours.mean()
-
-    design = np.zeros((4000, 4))
-    design[np.arange(4000), a] = 1.0
-    design[np.arange(4000), b] = -1.0
-    reference = LogisticRegression(C=1e8, fit_intercept=False, tol=1e-10, max_iter=1000)
-    reference.fit(design, a_wins)
-    expected = reference.coef_[0] - reference.coef_[0].mean()
-    assert ours == pytest.approx(expected, abs=1e-3)
+    assert kept == ["meta/Llama-3-8B"]
+    assert excluded == ["deepseek/deepseek-math-7b", "x/MetaMath-7B", "EleutherAI/llemma_7b"]
 
 
-def test_unbeaten_model_stays_finite() -> None:
-    battles = pd.DataFrame([_battle("A", "B", "model_a")] * 5)
-    ratings = compute_ratings(battles)
-    assert np.isfinite(list(ratings.values())).all()
-    assert ratings["A"] > ratings["B"]
+def test_compute_tiers_is_ascending_and_clusters() -> None:
+    scores = {"a": 0.80, "b": 0.79, "c": 0.55, "d": 0.54, "e": 0.53, "f": 0.20}
+    assert compute_tiers(scores, n_tiers=3) == {"a": 3, "b": 3, "c": 2, "d": 2, "e": 2, "f": 1}
 
 
-def test_segment_tiers_finds_obvious_clusters() -> None:
-    ratings = {"a": 1300, "b": 1290, "c": 1100, "d": 1095, "e": 1090, "f": 800}
-    assert segment_tiers(ratings, n_tiers=3) == {"a": 0, "b": 0, "c": 1, "d": 1, "e": 1, "f": 2}
-
-
-def test_segment_tiers_minimises_within_tier_variance_brute_force() -> None:
-    values = [10.0, 9.0, 7.5, 7.0, 4.0, 3.9, 1.0]
-    ratings = {f"m{i}": v for i, v in enumerate(values)}
-    tiers = segment_tiers(ratings, n_tiers=3)
+def test_compute_tiers_minimises_within_tier_variance_brute_force() -> None:
+    values = [1.0, 3.9, 4.0, 7.0, 7.5, 9.0, 10.0]
+    tiers = compute_tiers({f"m{i}": v for i, v in enumerate(values)}, n_tiers=3)
 
     def sse(cuts: tuple[int, int]) -> float:
         parts = [values[: cuts[0]], values[cuts[0] : cuts[1]], values[cuts[1] :]]
         return sum(float(np.sum((np.array(p) - np.mean(p)) ** 2)) for p in parts)
 
     best = min(((i, j) for i in range(1, 6) for j in range(i + 1, 7)), key=sse)
-    expected = [0] * best[0] + [1] * (best[1] - best[0]) + [2] * (7 - best[1])
+    expected = [1] * best[0] + [2] * (best[1] - best[0]) + [3] * (7 - best[1])
     assert [tiers[f"m{i}"] for i in range(7)] == expected
 
 
-def test_segment_tiers_with_fewer_models_than_tiers() -> None:
-    assert segment_tiers({"a": 2.0, "b": 1.0}, n_tiers=10) == {"a": 0, "b": 1}
+def test_compute_tiers_with_fewer_models_than_tiers() -> None:
+    assert compute_tiers({"a": 0.9, "b": 0.1}, n_tiers=5) == {"a": 2, "b": 1}
     with pytest.raises(ValueError):
-        segment_tiers({}, n_tiers=3)
+        compute_tiers({}, n_tiers=3)
+    with pytest.raises(ValueError):
+        compute_tiers({"a": 1.0}, n_tiers=0)
 
 
-def test_toy_strengths_are_recovered_in_order(toy_battles: pd.DataFrame) -> None:
-    tiers = segment_tiers(compute_ratings(toy_battles), n_tiers=10)
-    by_strength = sorted(toy_model_strengths(), key=lambda m: -toy_model_strengths()[m])
-    assert sorted(tiers, key=tiers.get) == by_strength
-    assert check_pair(tiers, "toy-strong", "toy-weak") == (0, 3)
+def test_synthetic_tiers_follow_ability(tiers: dict[str, int]) -> None:
+    abilities = model_abilities()
+    assert SPECIALIST not in tiers
+    ordered = sorted(tiers, key=lambda m: abilities[m])
+    assert [tiers[m] for m in ordered] == sorted(tiers[m] for m in ordered)
+    assert set(tiers.values()) == {1, 2, 3, 4, 5}
+    assert list(tier_members(tiers)) == [1, 2, 3, 4, 5]
 
 
-def test_check_pair_and_aliases() -> None:
-    tiers = {"gpt": 0, "mix": 2, "other": 2}
-    assert check_pair(tiers, "gpt", "mix") == (0, 2)
-    assert check_pair(tiers, "new-strong", "mix", {"new-strong": "gpt"}) == (0, 2)
-    assert resolve_model("new-strong", {"new-strong": "gpt"}) == "gpt"
-    with pytest.raises(ValueError, match="same tier"):
-        check_pair(tiers, "mix", "other")
-    with pytest.raises(ValueError, match="no tier"):
-        check_pair(tiers, "unknown", "mix")
+# ---------------------------------------------------------------------- battles
+def test_tier_battle_weights_by_hand() -> None:
+    # One question; tier 1 = {w1, w2} (one right) -> p1 = 0.5; tier 2 = {s} right -> p2 = 1.
+    table = _table([("q1", "w1", 1), ("q1", "w2", 0), ("q1", "s", 1)])
+    tiers = {"w1": 1, "w2": 1, "s": 2}
+    shares = tier_correctness(table, tiers)
+    assert shares[[1, 2]].to_numpy().tolist() == [[0.5, 1.0]]
+
+    battles = tier_battles(table, tiers, tie_policy="half")
+    outcome = dict(zip(battles["winner"], battles["weight"], strict=True))
+    # tier 2 wins p2 (1 - p1) = 0.5; tier 1 never wins (weight 0 row omitted); tie 0.5.
+    assert outcome == pytest.approx({"model_a": 0.5, "tie": 0.5})
+    assert set(battles["model_a"]) == {"tier-2"} and set(battles["tier_b"]) == {1}
+
+    dropped = tier_battles(table, tiers, tie_policy="drop")
+    assert dropped["winner"].tolist() == ["model_a"]
+    with pytest.raises(ValueError, match="tie_policy"):
+        tier_battles(table, tiers, tie_policy="maybe")
 
 
-def test_check_pair_allows_weak_model_in_better_tier(caplog: pytest.LogCaptureFixture) -> None:
-    # Judge-labelled data rates the weak model above the strong one (ADR 0005).
-    with caplog.at_level("WARNING", logger="llmrouter.data.tiers"):
-        assert check_pair({"gpt": 2, "mix": 0}, "gpt", "mix") == (2, 0)
-    assert "rated above strong model" in caplog.text
+def test_tier_battles_cover_every_pair_and_sum_to_one(
+    tier_battles: pd.DataFrame, correctness: pd.DataFrame
+) -> None:
+    per_question_pair = tier_battles.groupby(["prompt_id", "tier_a", "tier_b"])["weight"].sum()
+    assert per_question_pair.to_numpy() == pytest.approx(1.0)
+    pairs = {(a, b) for _, a, b in per_question_pair.index}
+    assert pairs == {(hi, lo) for lo in range(1, 6) for hi in range(lo + 1, 6)}
+    assert tier_battles["prompt_id"].nunique() == correctness["prompt_id"].nunique()
+    assert (tier_battles["tier_a"] > tier_battles["tier_b"]).all()
+
+
+def test_tier_battles_ignore_untiered_models() -> None:
+    table = _table([("q1", "a", 1), ("q1", "b", 0), ("q1", "specialist", 1)])
+    battles = tier_battles(table, {"a": 2, "b": 1})
+    assert set(battles["model_a"]) | set(battles["model_b"]) == {"tier-1", "tier-2"}
 
 
 def test_assign_tiers_adds_columns() -> None:
-    battles = pd.DataFrame([_battle("A", "B", "model_a")])
-    out = assign_tiers(battles, {"A": 0, "B": 4})
-    assert (out["tier_a"].item(), out["tier_b"].item()) == (0, 4)
+    battles = pd.DataFrame(
+        [{"prompt": "p", "model_a": "A", "model_b": "B", "winner": "tie", "source": "t",
+          "weight": 1.0}]
+    )  # fmt: skip
+    out = assign_tiers(battles, {"A": 5, "B": 1})
+    assert (out["tier_a"].item(), out["tier_b"].item()) == (5, 1)
     with pytest.raises(ValueError, match="without a tier"):
-        assign_tiers(battles, {"A": 0})
+        assign_tiers(battles, {"A": 1})
+
+
+def test_battles_to_tensor_matches_a_plain_loop() -> None:
+    rng = np.random.default_rng(0)
+    n, n_tiers = 200, 4
+    tier_a = rng.integers(1, n_tiers + 1, n)
+    tier_b = rng.integers(1, n_tiers + 1, n)
+    battles = pd.DataFrame(
+        {
+            "prompt": rng.choice(["p1", "p2", "p3"], n),
+            "model_a": "x",
+            "model_b": "y",
+            "winner": rng.choice(["model_a", "model_b", "tie"], n),
+            "source": "t",
+            "weight": rng.random(n) + 0.1,
+            "tier_a": tier_a,
+            "tier_b": tier_b,
+        }
+    )
+    prompts, wins = battles_to_tensor(battles, n_tiers)
+    assert prompts == ["p1", "p2", "p3"]
+    expected = np.zeros((3, n_tiers, n_tiers))
+    for row in battles.itertuples():
+        if row.tier_a == row.tier_b:
+            continue
+        share = {"model_a": 1.0, "tie": 0.5, "model_b": 0.0}[row.winner]
+        q = prompts.index(row.prompt)
+        expected[q, row.tier_a - 1, row.tier_b - 1] += row.weight * share
+        expected[q, row.tier_b - 1, row.tier_a - 1] += row.weight * (1 - share)
+    assert wins == pytest.approx(expected)
+    with pytest.raises(ValueError, match="1..3"):
+        battles_to_tensor(battles, 3)
+
+
+def test_assign_by_accuracy_picks_the_nearest_tier_mean() -> None:
+    from llmrouter.data.tiers import assign_by_accuracy
+
+    # binary-exact values so the tie is exact: tier means 0.25, 0.75, 0.875
+    accuracy = {"a": 0.125, "b": 0.375, "c": 0.625, "d": 0.875, "e": 0.875}
+    tiers = {"a": 1, "b": 1, "c": 2, "d": 2, "e": 3}
+    new = {"x": 0.0625, "y": 0.625, "z": 0.9375, "tie": 0.5}
+    assert assign_by_accuracy(accuracy, tiers, new) == {"x": 1, "y": 2, "z": 3, "tie": 1}

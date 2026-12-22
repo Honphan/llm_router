@@ -1,0 +1,18 @@
+# SW Ranking over 5 tiers built from EmbedLLM accuracy, bge-m3 embeddings.
+include:
+  - ../embeddings/bge_m3.yaml
+  - ../data/embedllm.yaml
+
+name: sw_ranking_embedllm
+seed: 0
+output_dir: experiments
+
+router:
+  name: sw_ranking
+  params:
+    gamma: 10.0
+    normalize_by_max: true
+    top_k: null
+    prior: 0.0
+    batch_size: 256
+    store_dtype: float32

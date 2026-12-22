@@ -1,7 +1,7 @@
 # 0005. Cho phép tier của model yếu xếp trên model mạnh khi gộp dữ liệu judge
 
 - Ngày: 2026-11-14
-- Trạng thái: chấp nhận
+- Trạng thái: thay thế bởi [0006](0006-three-roles-tier-router.md)
 
 ## Bối cảnh
 Để tái hiện dòng "Arena + judge" của bài báo cần gộp `routellm/gpt4_judge_battles` vào dữ liệu fit.

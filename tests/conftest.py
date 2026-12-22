@@ -5,20 +5,27 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from llmrouter.data.toy import make_toy_battles, make_toy_benchmark
+from llmrouter.data import tiers as tiers_mod
 from llmrouter.embeddings.providers import HashingEmbedder
+from synthetic import make_correctness
 
 
 @pytest.fixture(scope="session")
-def toy_battles() -> pd.DataFrame:
-    return make_toy_battles(n_battles=600, seed=0)
+def correctness() -> pd.DataFrame:
+    return make_correctness(n_questions=240, seed=0)
 
 
 @pytest.fixture(scope="session")
-def toy_benchmark() -> pd.DataFrame:
-    return make_toy_benchmark(n_questions=200, seed=1)
+def tiers(correctness: pd.DataFrame) -> dict[str, int]:
+    general = correctness.loc[~correctness["model"].str.contains("math")]
+    return tiers_mod.compute_tiers(tiers_mod.model_accuracy(general), n_tiers=5)
 
 
 @pytest.fixture(scope="session")
-def toy_embedder() -> HashingEmbedder:
+def tier_battles(correctness: pd.DataFrame, tiers: dict[str, int]) -> pd.DataFrame:
+    return tiers_mod.tier_battles(correctness, tiers)
+
+
+@pytest.fixture(scope="session")
+def embedder() -> HashingEmbedder:
     return HashingEmbedder(dim=64)

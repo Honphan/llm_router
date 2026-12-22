@@ -1,0 +1,28 @@
+# Math gate: logistic regression on bge-m3 embeddings; labels from gate.math_categories.
+#   python -m llmrouter gate-fit --config configs/experiments/gate_embedllm.yaml
+#   python -m llmrouter gate-evaluate --config configs/experiments/gate_embedllm.yaml
+include:
+  - ../embeddings/bge_m3.yaml
+  - ../data/embedllm.yaml
+
+name: gate_embedllm
+seed: 0
+output_dir: experiments
+
+gate:
+  name: logreg
+  params:
+    c: 1.0
+    balanced: true
+  # tau = smallest threshold reaching this precision on val (misrouting chat to Math is worse).
+  target_precision: 0.95
+  baseline:
+    name: keyword
+    params:
+      saturation: 2
+      patterns:
+        - '\d+\s*[-+*/x×÷^=]\s*\d+'
+        - '\b(?:calculate|compute|solve|equation|integral|derivative|probability|sum|product)\b'
+        - '\b(?:how many|how much|what is the (?:value|total|sum))\b'
+        - '\b(?:tính|giải|phương trình|bao nhiêu)\b'
+        - "[=√π∑∫]"

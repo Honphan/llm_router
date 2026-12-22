@@ -1,4 +1,4 @@
-"""Pure math for similarity-weighted ranking: weights, tier-level counts, Bradley-Terry.
+"""Pure math for similarity-weighted ranking: weights, per-query tier wins, Bradley-Terry.
 
 Everything works on a batch of queries at once. No file or network access here.
 """
@@ -28,53 +28,34 @@ def similarity_weights(
     return np.exp(np.float32(np.log(gamma)) * (1.0 + sims))
 
 
-def group_battles(
-    tier_a: NDArray[np.integer], tier_b: NDArray[np.integer]
-) -> tuple[NDArray[np.int64], NDArray[np.int64], NDArray[np.int64], NDArray[np.int64]]:
-    """Sort battles by ordered tier pair.
+def top_k_weights(
+    weights: NDArray[np.floating], similarities: NDArray[np.floating], top_k: int | None
+) -> NDArray[np.floating]:
+    """Zero every weight outside the ``top_k`` most similar training prompts of each query.
 
-    Returns ``(order, starts, group_a, group_b)``: ``order`` sorts the battles so equal
-    ``(tier_a, tier_b)`` pairs are contiguous, ``starts`` are the first positions of each
-    run, and ``group_a[g]``, ``group_b[g]`` are the tiers of run ``g``.
+    ``None`` (or ``top_k`` >= number of prompts) keeps all weights, as in the paper.
     """
-    a = np.asarray(tier_a, dtype=np.int64)
-    b = np.asarray(tier_b, dtype=np.int64)
-    width = int(max(a.max(initial=0), b.max(initial=0))) + 1
-    key = a * width + b
-    order = np.argsort(key, kind="stable")
-    sorted_key = key[order]
-    starts = np.flatnonzero(np.r_[True, sorted_key[1:] != sorted_key[:-1]]).astype(np.int64)
-    if len(sorted_key) == 0:
-        starts = np.empty(0, dtype=np.int64)
-    return order, starts, sorted_key[starts] // width, sorted_key[starts] % width
+    if top_k is None or top_k >= weights.shape[1]:
+        return weights
+    if top_k < 1:
+        raise ValueError("top_k must be >= 1")
+    cutoff = np.partition(similarities, -top_k, axis=1)[:, -top_k][:, None]
+    return np.where(similarities >= cutoff, weights, 0.0).astype(weights.dtype)
 
 
-def aggregate_tier_wins(
-    weights: NDArray[np.floating],
-    a_wins: NDArray[np.floating],
-    b_wins: NDArray[np.floating],
-    starts: NDArray[np.int64],
-    group_a: NDArray[np.int64],
-    group_b: NDArray[np.int64],
-    n_tiers: int,
+def aggregate_prompt_wins(
+    weights: NDArray[np.floating], prompt_wins: NDArray[np.floating]
 ) -> NDArray[np.float64]:
-    """Weighted win matrices, shape ``(n_queries, n_tiers, n_tiers)``.
+    """Weighted win matrices per query, shape ``(n_queries, n_tiers, n_tiers)``.
 
-    ``weights`` is ``(n_queries, n_battles)`` with battles in grouped order; ``a_wins[i]``
-    and ``b_wins[i]`` are the (fractional) wins battle ``i`` gives each side.
-    ``out[q, t, u]`` is the weighted number of wins of tier ``t`` over tier ``u``.
+    ``weights`` is ``(n_queries, n_prompts)``; ``prompt_wins[p, t, u]`` is the (fractional)
+    number of wins of tier ``t`` over tier ``u`` on training prompt ``p``.
+    ``out[q] = sum_p weights[q, p] * prompt_wins[p]``.
     """
-    n_queries = weights.shape[0]
-    wins = np.zeros((n_queries, n_tiers, n_tiers), dtype=np.float64)
-    if len(starts) == 0:
-        return wins
-    for_a = np.add.reduceat(weights * a_wins, starts, axis=1, dtype=np.float64)
-    for_b = np.add.reduceat(weights * b_wins, starts, axis=1, dtype=np.float64)
-    flat = wins.reshape(n_queries, n_tiers * n_tiers)
-    # (tier_a, tier_b) runs are unique, so each column is hit once per assignment.
-    flat[:, group_a * n_tiers + group_b] += for_a
-    flat[:, group_b * n_tiers + group_a] += for_b
-    return wins
+    n_prompts, n_tiers, _ = prompt_wins.shape
+    flat = np.asarray(prompt_wins, dtype=np.float64).reshape(n_prompts, n_tiers * n_tiers)
+    out = np.asarray(weights, dtype=np.float64) @ flat
+    return out.reshape(-1, n_tiers, n_tiers)
 
 
 def fit_bradley_terry_batch(
@@ -111,12 +92,3 @@ def fit_bradley_terry_batch(
         if change < tol:
             break
     return strength
-
-
-def win_probability(
-    strength: NDArray[np.float64], strong_tier: int, weak_tier: int
-) -> NDArray[np.float64]:
-    """``P(strong tier beats weak tier)`` per query: ``p_s / (p_s + p_w)``."""
-    strong = strength[:, strong_tier]
-    weak = strength[:, weak_tier]
-    return strong / (strong + weak)

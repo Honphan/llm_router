@@ -1,4 +1,4 @@
-"""Tests for llmrouter.evaluation: metrics, calibrate, runner."""
+"""Tests for llmrouter.evaluation: metrics, calibrate, runner, benchmarks."""
 
 from __future__ import annotations
 
@@ -10,6 +10,12 @@ import pandas as pd
 import pytest
 
 from llmrouter.evaluation import metrics, runner
+from llmrouter.evaluation.benchmarks import (
+    benchmark_group,
+    group_labels,
+    pair_benchmark,
+    resolve_side,
+)
 from llmrouter.evaluation.calibrate import achieved_rate, calibrate, threshold_for_rate
 
 # Hand-worked example, 4 questions. Ranked by score: q0, q2, q1, q3.
@@ -117,3 +123,61 @@ def test_runner_summary_and_files(tmp_path: Path) -> None:
     per_question = pd.read_parquet(path.parent / "per_question.parquet")
     assert per_question["p_strong"].tolist() == SCORES
     assert list(per_question.columns) == ["prompt", "strong_score", "weak_score", "p_strong"]
+
+
+# -------------------------------------------------------------------- benchmarks
+def _correctness() -> pd.DataFrame:
+    rows = [
+        ("q1", "strong", 1), ("q1", "weak", 0), ("q1", "weak2", 1),
+        ("q2", "strong", 1), ("q2", "weak", 1), ("q2", "weak2", 1),
+        ("q3", "strong", 0), ("q3", "weak", 0),
+    ]  # fmt: skip
+    frame = pd.DataFrame(rows, columns=["prompt_id", "model", "correct"])
+    frame["prompt"] = "text " + frame["prompt_id"]
+    frame["category"] = frame["prompt_id"].map({"q1": "mmlu_x", "q2": "gsm8k", "q3": "mmlu_y"})
+    return frame
+
+
+TIERS = {"strong": 2, "weak": 1, "weak2": 1}
+
+
+def test_pair_benchmark_for_models_and_tiers() -> None:
+    bench, strong, weak = pair_benchmark(_correctness(), "strong", "weak", TIERS)
+    assert (strong.tier, weak.tier) == (2, 1)
+    assert bench["prompt_id"].tolist() == ["q1", "q2", "q3"]
+    assert bench["strong_score"].tolist() == [1.0, 1.0, 0.0]
+    assert bench["weak_score"].tolist() == [0.0, 1.0, 0.0]
+
+    by_tier, _, _ = pair_benchmark(_correctness(), "tier:2", "tier:1", TIERS, ["q1", "q3"])
+    # tier 1 = {weak, weak2}: q1 -> 0.5; q3 only 'weak' answered -> 0.0
+    assert by_tier["weak_score"].tolist() == [0.5, 0.0]
+
+
+def test_pair_benchmark_held_out_model_does_not_join_tier_average() -> None:
+    # 'weak2' is held out of tiering and assigned tier 1: usable by name, not in "tier:1".
+    fitted = {"strong": 2, "weak": 1}
+    named = {**fitted, "weak2": 1}
+    bench, _, weak = pair_benchmark(_correctness(), "strong", "weak2", fitted, None, named)
+    assert weak.tier == 1 and bench["weak_score"].tolist() == [1.0, 1.0]
+    by_tier, _, _ = pair_benchmark(_correctness(), "tier:2", "tier:1", fitted, None, named)
+    assert by_tier["weak_score"].tolist() == [0.0, 1.0, 0.0]  # 'weak' only
+    with pytest.raises(ValueError, match="no tier"):
+        pair_benchmark(_correctness(), "strong", "weak2", fitted)
+
+
+def test_pair_benchmark_rejects_bad_pairs() -> None:
+    with pytest.raises(ValueError, match="higher tier"):
+        pair_benchmark(_correctness(), "weak", "strong", TIERS)
+    with pytest.raises(ValueError, match="no tier"):
+        pair_benchmark(_correctness(), "unknown", "weak", TIERS)
+    with pytest.raises(ValueError, match="no model in tier"):
+        resolve_side("tier:7", TIERS)
+
+
+def test_benchmark_groups() -> None:
+    groups = {"mmlu": "^mmlu", "maths": "gsm8k|mathqa"}
+    assert benchmark_group("mmlu_abstract_algebra", groups) == "mmlu"
+    assert benchmark_group("GSM8K", groups) == "maths"
+    assert benchmark_group("gpqa_main", groups) == "gpqa_main"
+    labels = group_labels(pd.Series(["mmlu_a", "mathqa", "mmlu_b"]), groups)
+    assert labels.tolist() == ["mmlu", "maths", "mmlu"]

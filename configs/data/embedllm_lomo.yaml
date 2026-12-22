@@ -1,0 +1,21 @@
+# Leave-models-out overlay (ADR 0007): include AFTER embedllm.yaml (or the experiment).
+# These models take no part in tiering or battles; each is assigned the tier whose mean
+# accuracy on val is nearest, as a newly added model would be. The named pairs then test the
+# design's promise: changing the models needs no refit. Tier pairs stay as a reference.
+data:
+  holdout_models:
+    - meta-llama/Meta-Llama-3-70B-Instruct
+    - meta-llama/Meta-Llama-3-8B-Instruct
+    - Qwen/Qwen1.5-32B-Chat
+    - Qwen/Qwen1.5-7B-Chat
+
+eval:
+  pairs:
+    - {name: tier2_vs_tier5, strong: "tier:5", weak: "tier:2"}
+    - {name: llama3_70b_vs_8b, strong: meta-llama/Meta-Llama-3-70B-Instruct,
+       weak: meta-llama/Meta-Llama-3-8B-Instruct}
+    - {name: qwen15_32b_vs_7b, strong: Qwen/Qwen1.5-32B-Chat, weak: Qwen/Qwen1.5-7B-Chat}
+    - {name: llama3_70b_vs_qwen15_7b, strong: meta-llama/Meta-Llama-3-70B-Instruct,
+       weak: Qwen/Qwen1.5-7B-Chat}
+    - {name: qwen15_32b_vs_llama3_8b, strong: Qwen/Qwen1.5-32B-Chat,
+       weak: meta-llama/Meta-Llama-3-8B-Instruct}

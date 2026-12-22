@@ -1,0 +1,1 @@
+- [Review patterns llm-router](review_patterns_llm_router.md) — math core verified OK; integration weak spots: contamination on gate/val, cache keys, RAM, pair errors

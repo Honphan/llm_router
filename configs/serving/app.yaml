@@ -1,0 +1,42 @@
+# Router API + Streamlit UI (phase 2-3, ADR 0008).
+#   python -m llmrouter.api --config configs/serving/app.yaml
+#   streamlit run src/llmrouter/ui/app.py            (reads ui.api_url from this file)
+# Roles and the slider are not set here: the UI writes them to SQLite.
+api:
+  host: 127.0.0.1          # local only; put a reverse proxy with auth in front before exposing it
+  port: 8000
+  # Host headers accepted (no authentication yet, ADR 0008); also blocks DNS rebinding.
+  allowed_hosts: [127.0.0.1, localhost]
+
+store:
+  path: data/app/llmrouter.sqlite
+
+serving:
+  # Experiments written by the CLI (fit + calibrate, gate-fit). Their embedder is loaded at start;
+  # use one embedder for both or every question is embedded twice.
+  # Full EmbedLLM runs with bge-small (2026-12-13). logreg_full_small currently has a higher APGR
+  # than SW (docs/experiments/LOG.md): switch router_experiment to compare them in the app.
+  router_experiment: experiments/sw_ranking_full_small
+  gate_experiment: experiments/gate_full_small
+  # Slider position before the first configuration is saved (% of non-maths questions to Strong).
+  default_target_strong_pct: 25
+
+models:
+  request_timeout_s: 120
+  max_tokens: 1024
+  max_retries: 2           # on 429 / 5xx, exponential back-off
+  backoff_s: 1.0
+  default_base_url: http://localhost:11434/v1   # Ollama's OpenAI-compatible endpoint
+
+library:
+  min_tier_gap: 2
+  math_name_patterns: ['math', 'mathstral', 'metamath', 'wizardmath', 'llemma', 'prover']
+
+secrets:
+  # Name of the environment variable holding the Fernet key that encrypts stored API keys.
+  # Generate once: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+  env_var: LLMROUTER_SECRET_KEY
+
+ui:
+  api_url: http://127.0.0.1:8000
+  request_timeout_s: 180

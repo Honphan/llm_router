@@ -1,0 +1,24 @@
+{
+  "$comment": "Sao chép thành .claude/settings.local.json (không commit) để thêm quyền/hook cá nhân. Mảng permissions gộp với settings.json; deny ở đâu cũng thắng allow.",
+  "permissions": {
+    "allow": [
+      "Bash(python -m llmrouter fit *)",
+      "Bash(python -m llmrouter calibrate *)",
+      "Bash(python -m llmrouter evaluate *)",
+      "Bash(python -m llmrouter route *)"
+    ]
+  },
+  "hooks": {
+    "Notification": [
+      {
+        "matcher": "permission_prompt|idle_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "printf '{\"terminalSequence\":\"\\u001b]777;notify;Claude Code;llm-router cần bạn\\u0007\"}'"
+          }
+        ]
+      }
+    ]
+  }
+}

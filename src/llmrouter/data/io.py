@@ -1,4 +1,4 @@
-"""Read battle sources and benchmarks that are already in the standard schema."""
+"""Read tables that are already in one of the standard formats (``data/schema.py``)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import Any
 
 import pandas as pd
 
-from llmrouter.data.schema import validate_battles, validate_benchmark
+from llmrouter.data.schema import validate_battles, validate_benchmark, validate_correctness
 
 log = logging.getLogger(__name__)
 
@@ -53,3 +53,39 @@ def load_battles(sources: Sequence[Mapping[str, Any]]) -> pd.DataFrame:
 def load_benchmark(path: str | Path) -> pd.DataFrame:
     """Read a benchmark with columns ``prompt, strong_score, weak_score``."""
     return validate_benchmark(_read_table(Path(path)))
+
+
+_TEXT_COLUMNS = ("prompt_id", "prompt", "category", "model")
+
+
+def shared_strings(frame: pd.DataFrame, columns: Sequence[str] = _TEXT_COLUMNS) -> pd.DataFrame:
+    """Turn categorical text columns back into object columns that share one str per value.
+
+    A correctness table repeats each prompt once per model (~112x). Read as a dictionary
+    column and expanded this way, every row points at the same Python string instead of
+    holding (or allocating, as one contiguous Arrow buffer) its own copy.
+    """
+    out = frame.copy(deep=False)
+    for column in columns:
+        if column in out.columns and isinstance(out[column].dtype, pd.CategoricalDtype):
+            out[column] = out[column].astype(object)
+    return out
+
+
+def load_correctness(path: str | Path) -> pd.DataFrame:
+    """Read a correctness table (``prompt_id, prompt, category, model, correct``)."""
+    path = Path(path)
+    if path.suffix.lower() == ".parquet":
+        # Dictionary-encode the text columns while reading (also for files written plain).
+        raw = pd.read_parquet(path, read_dictionary=list(_TEXT_COLUMNS))
+    else:
+        raw = _read_table(path)
+    table = validate_correctness(shared_strings(raw))
+    log.info(
+        "loaded %d correctness rows (%d questions, %d models) from %s",
+        len(table),
+        table["prompt_id"].nunique(),
+        table["model"].nunique(),
+        path,
+    )
+    return table

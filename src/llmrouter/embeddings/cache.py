@@ -65,6 +65,10 @@ class CachingEmbedder(Embedder):
     Texts are embedded as their sorted unique set and mapped back, so two calls over the
     same set of texts (in any order, with any duplicates) share one cache entry. The
     wrapper keeps the inner embedder's ``name`` and ``dim``: it is the same embedding space.
+
+    ``prime(texts)`` embeds a whole corpus once (one cache entry) and keeps it in memory;
+    later calls on any subset of that corpus are answered from memory instead of creating a
+    new cache entry per subset.
     """
 
     def __init__(
@@ -73,6 +77,16 @@ class CachingEmbedder(Embedder):
         self._inner = inner
         self._cache_dir = cache_dir
         self._dtype = dtype
+        self._memory: dict[str, int] = {}
+        self._matrix: NDArray[np.floating] | None = None
+
+    def prime(self, texts: Sequence[str]) -> None:
+        """Embed ``texts`` (through the disk cache) and keep them in memory for later calls."""
+        unique = sorted(set(texts))
+        if not unique:
+            return
+        self._matrix = embed_cached(self._inner, unique, self._cache_dir, self._dtype)
+        self._memory = {text: i for i, text in enumerate(unique)}
 
     @property
     def name(self) -> str:
@@ -85,6 +99,9 @@ class CachingEmbedder(Embedder):
     def embed(self, texts: Sequence[str]) -> NDArray[np.floating]:
         if len(texts) == 0:
             return np.empty((0, self.dim), dtype=self._dtype)
+        if self._matrix is not None and all(t in self._memory for t in texts):
+            rows = np.fromiter((self._memory[t] for t in texts), np.int64, len(texts))
+            return self._matrix[rows]
         unique = sorted(set(texts))
         position = {text: i for i, text in enumerate(unique)}
         embeddings = embed_cached(self._inner, unique, self._cache_dir, self._dtype)

@@ -1,7 +1,7 @@
 # 0003. RouteLLM là nền tham chiếu, không phải mục tiêu cuối
 
 - Ngày: 2026-11-11
-- Trạng thái: chấp nhận
+- Trạng thái: thay thế bởi [0006](0006-three-roles-tier-router.md)
 
 ## Bối cảnh
 Repo chỉ mới có cấu hình Claude Code và tài liệu, chưa có code. Đóng góp của luận văn là các thuật toán

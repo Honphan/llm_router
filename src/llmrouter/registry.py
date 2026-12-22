@@ -1,4 +1,4 @@
-"""Name -> class registries used to pick routers and embedders from configuration."""
+"""Name -> class registries used to pick routers, math gates and embedders from configuration."""
 
 from __future__ import annotations
 
@@ -47,3 +47,4 @@ class Registry(Generic[T]):
 
 ROUTERS: Registry[Any] = Registry("router")
 EMBEDDERS: Registry[Any] = Registry("embedder")
+GATES: Registry[Any] = Registry("gate")

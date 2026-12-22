@@ -19,7 +19,7 @@ Tài liệu cho người. Claude đọc CLAUDE.md và `.claude/`, không cần f
 
 | Lệnh | Việc | Claude tự gọi? |
 | --- | --- | --- |
-| `/add-router <tên>` | cài router mới: kế hoạch → test toán → router → toy → tài liệu | có |
+| `/add-router <tên>` | cài router mới: kế hoạch → test toán → router → test e2e → tài liệu | có |
 | `/run-experiment <config>` | fit → calibrate → evaluate, ghi log riêng + log chung | không (có thể tốn tiền) |
 | `/compare-experiments` | bảng so sánh với nhau và với bài báo | có |
 | `/analyze-misroutes <thí nghiệm>` | phân tích câu định tuyến sai trong subagent | có |

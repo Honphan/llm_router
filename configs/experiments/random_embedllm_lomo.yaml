@@ -1,0 +1,6 @@
+# random on EmbedLLM, leave-models-out: 4 models tiered from val accuracy only, no refit (ADR 0007).
+include:
+  - random_embedllm.yaml
+  - ../data/embedllm_lomo.yaml
+
+name: random_embedllm_lomo

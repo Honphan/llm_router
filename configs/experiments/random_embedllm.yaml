@@ -1,0 +1,13 @@
+# Random baseline on EmbedLLM (no embeddings needed for the router itself; the embedder is
+# still used for the contamination check).
+include:
+  - ../embeddings/bge_m3.yaml
+  - ../data/embedllm.yaml
+
+name: random_embedllm
+seed: 0
+output_dir: experiments
+
+router:
+  name: random
+  params: {}
