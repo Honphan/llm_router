@@ -69,7 +69,12 @@ def write_state(name: str, value: str) -> None:
 def run(cmd: list[str]) -> tuple[int, str]:
     try:
         res = subprocess.run(
-            cmd, cwd=project_dir(), capture_output=True, text=True, timeout=TIMEOUT_S
+            cmd,
+            cwd=project_dir(),
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",  # child tools may write cp1252 on Windows
+            timeout=TIMEOUT_S,
         )
         return res.returncode, (res.stdout + res.stderr)
     except subprocess.TimeoutExpired:

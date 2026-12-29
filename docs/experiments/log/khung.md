@@ -9,6 +9,8 @@ Quyết định có phương án bị loại ghi thành ADR ở `docs/decisions/
 
 | Ngày | Thay đổi | ADR | Ảnh hưởng tới số liệu cũ |
 | --- | --- | --- | --- |
+| 2026-12-29 | mốc bắt buộc của router chỉ còn `random`, sau này so với MF | 0010 | không; số `logreg` cũ giữ nguyên |
+| 2026-12-29 | lệnh `sweep`: quét lưới `router.params`, chấm trên val (`evaluation/sweep.py`, `pipeline.sweep`); bỏ qua test xuất báo cáo khi `report/` trống | 0009 | không; `fit`, `calibrate`, `evaluate` giữ nguyên |
 | 2026-12-13 | Router API (FastAPI) + SQLite + UI Streamlit bản tối thiểu (`api/`, `store/`, `library/`, `ui/`, `llm/client.py`); `fakes.py` cho test | 0008 | không; chỉ đọc `experiments/` |
 | 2026-12-10 | tải EmbedLLM thật; nhãn trùng (câu, model) lấy trung bình thay vì giữ dòng đầu; chia tier lần đầu | 0007 | chưa có số liệu theo khung mới |
 | 2026-12-10 | config EmbedLLM theo dữ liệu thật (cắt few-shot, bỏ boilerplate, 10 nhóm bộ, câu toán); chia theo nhóm câu; giấu bộ / giấu model | 0007 | chưa có số liệu theo khung mới |
@@ -20,6 +22,87 @@ Quyết định có phương án bị loại ghi thành ADR ở `docs/decisions/
 | 2026-11-11 | khung cơ bản chạy end-to-end offline với router `random`; APGR hình thang | 0003, 0004 | chưa có số liệu trước đó |
 
 ## Nhật ký
+
+### 2026-12-29 — Bỏ `logreg` khỏi so sánh bắt buộc
+
+#### Mục tiêu / vấn đề cần giải
+
+Người dùng chọn chỉ so SW Ranking với `random`, sau đó với Matrix Factorization
+([ADR 0010](../../decisions/0010-drop-logreg-baseline.md)).
+
+#### Thay đổi
+
+Sửa mốc trong `CLAUDE.md`, `.claude/` (rules, skills, agent), ROADMAP, thiết kế, tài liệu router, và `make smoke` (không
+còn chạy `logreg`). Code router `logreg`, test, config, cổng toán `logreg` và `experiments/logreg_*` giữ nguyên.
+
+#### Quy trình chạy
+
+Không có lần chạy nào.
+
+#### Sự cố
+
+Không có.
+
+#### Kết quả
+
+Không có số mới.
+
+#### Nhận xét
+
+Cổng G1 dễ qua hơn trước. Ở tham số mặc định `logreg` từng hơn SW 0,011–0,013 APGR (2026-12-13); báo cáo nên nêu.
+
+#### Hạn chế và việc tiếp theo
+
+Chưa so `logreg` với SW đã tinh chỉnh.
+
+### 2026-12-29 — Lệnh `sweep`: chọn siêu tham số trên val
+
+#### Mục tiêu / vấn đề cần giải
+
+`evaluate` chỉ chấm trên test, nên chưa có cách quét `gamma`, `top_k` đúng bất biến 6 mà kết quả vẫn do CLI ghi
+([ADR 0009](../../decisions/0009-sweep-on-val.md)). Ngoài ra 2 test trong `tests/test_report_export.py` đỏ trên máy
+mới vì `report/` trống (mục 2026-12-22 của [`sw_ranking.md`](sw_ranking.md)).
+
+#### Thay đổi
+
+- `evaluation/sweep.py`: `expand_grid` (tích Descartes của `sweep.grid`, báo lỗi khi lưới rỗng hoặc giá trị không
+  phải danh sách) và `select_best` (`mean_apgr` cao nhất; hoà thì lấy điểm đứng trước).
+- `pipeline.sweep`: embed một lần; mỗi điểm lưới `fit` trên train rồi chấm APGR, CPT(50%), CPT(80%) trên val đã lọc
+  nhiễm chéo, theo `eval.pairs`, kèm `random`. Ghi thêm `alpha_range_20_80` (độ rộng khoảng α ứng với 80% → 20% câu
+  gửi Strong) để theo dõi việc `P` phẳng. Cặp không tính được APGR trên val thì bỏ qua và ghi vào `skipped_pairs`.
+- Đầu ra chỉ có `sweep.json` và `config.resolved.json`; không lưu router, không tự áp dụng tham số thắng.
+- `cli.py`: thêm lệnh `sweep`.
+- `configs/experiments/sw_ranking_embedllm_small_sweep.yaml`: lưới 7 `gamma` (10 → 1e16) × 7 `top_k` (null → 20) =
+  49 điểm, bge-small; giá trị mặc định đứng đầu.
+- `tests/test_report_export.py`: bỏ qua khi `report/` không có hoặc trống; có nội dung mà thiếu script thì vẫn đỏ.
+- Test mới: `tests/test_sweep.py`; `test_sweep_scores_val_only` trong `tests/test_e2e.py` (đảo nhãn test thì kết quả
+  không đổi, đảo nhãn val thì đổi).
+
+#### Quy trình chạy
+
+```bash
+python -m pytest -q -m "not slow and not network"   # 213 passed, 2 skipped
+python -m llmrouter sweep --config configs/experiments/sw_ranking_embedllm_small_sweep.yaml
+```
+
+#### Sự cố
+
+Không có.
+
+#### Kết quả
+
+Lệnh chạy hết 49 điểm trong khoảng 2 phút 45 giây (CPU). Số liệu ở mục 2026-12-29 của [`sw_ranking.md`](sw_ranking.md).
+
+#### Nhận xét
+
+Không có.
+
+#### Hạn chế và việc tiếp theo
+
+- Val vừa để chọn siêu tham số vừa là tập tham chiếu cho α, nên APGR val của cấu hình thắng là lạc quan; số báo cáo
+  vẫn chỉ lấy từ test.
+- Chưa quét được `data.*` (số tier, `tie_policy`).
+- Tiếp: ghi tham số thắng vào config riêng rồi `fit` → `calibrate` → `evaluate` một lần trên test.
 
 ### 2026-12-13 — Router API, SQLite và giao diện Streamlit (bản tối thiểu)
 

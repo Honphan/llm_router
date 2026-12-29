@@ -11,6 +11,10 @@ Số liệu chép từ `experiments/<tên>/` (do CLI ghi); phần tính thêm ng
 
 | Ngày | Biến thể | Thí nghiệm | APGR MT Bench / MMLU / GSM8K | Kết luận ngắn |
 | --- | --- | --- | --- | --- |
+| 2026-12-29 | giấu bộ (LOBO), tinh chỉnh và mặc định, bge-small | `sw_ranking_{tuned,full}_small_lobo_<bộ>` | gộp, giấu bộ: tier5/2 0,535; Llama-3 70B/8B 0,503 | mất khoảng 75–85% lợi thế ở các cặp tier; Llama-3 ≈ random; α không chuyển sang bộ mới |
+| 2026-12-29 | `gamma = 1e4`, `top_k = 100`, bge-small, đo trên **test** | `sw_ranking_tuned_small` | all: tier5/2 0,663; Llama-3 70B/8B 0,597 | hơn mặc định có ý nghĩa ở 3 cặp tier (+0,025 đến +0,038); Llama-3 +0,018 nhưng CI chứa 0 |
+| 2026-12-29 | quét `gamma` × `top_k` trên **val**, bge-small | `sw_ranking_sweep_small` | val, trung bình 4 cặp: 0,668 (mặc định 0,646) | chọn `gamma = 1e4`, `top_k = 100`; `P` bớt phẳng; cặp Llama-3 70B/8B lại giảm; chưa chấm trên test |
+| 2026-12-22 | chạy lại trên máy mới (CPU fp32), không đổi gì | `sw_ranking_full_small` | all: tier5/2 0,637; Llama-3 70B/8B 0,579 | tái hiện được 2026-12-13 (lệch APGR của SW ≤ 0,0007) |
 | 2026-12-13 | đầy đủ EmbedLLM, bge-small, mặc định | `sw_ranking_full_small` | all: tier5/2 0,637; Llama-3 70B/8B 0,579 | hơn random ở mọi cặp; **kém logreg có ý nghĩa** (−0,012); `P` phẳng; lợi thế chủ yếu do nhận ra bộ |
 | 2026-12-12 | smoke: EmbedLLM mẫu 2.000 câu, bge-small, mặc định | `sw_ranking_smoke` | tier5/2 all 0,625; Llama-3 70B/8B all 0,504 | hơn random với cặp tier xa, ngang logreg; cặp tier kề nhau ≈ random; `P` vẫn phẳng |
 | 2026-12-10 | chuyển sang khung tier (cặp tier lúc chạy), dữ liệu EmbedLLM, thêm `top_k`, state theo câu | chưa chạy dữ liệu thật | — | giao diện mới; cùng nghiệm toán học với cách cộng theo trận (có test) |
@@ -32,6 +36,283 @@ Mỗi mục mới dùng đủ các phần sau, phần nào không có thì ghi "
 - **Hạn chế và việc tiếp theo**.
 
 ## Nhật ký
+
+### 2026-12-29 — Giấu bộ (LOBO): router gần như chỉ hiệu quả với loại câu đã gặp
+
+#### Mục tiêu / vấn đề cần giải
+
+Vấn đề E và I: test cùng 10 bộ với train, nên APGR 0,60–0,70 có thể chủ yếu do nhận ra bộ quen. Giấu hẳn từng bộ khỏi
+train và val rồi đo trên bộ đó ([ADR 0007](../../decisions/0007-embedllm-eval-protocols.md)).
+
+#### Thay đổi
+
+Không đổi code, config hay siêu tham số.
+
+#### Quy trình chạy
+
+Với mỗi `g` trong 10 bộ, bản tinh chỉnh (`fit`, `calibrate`, `evaluate`) và bản mặc định (`fit`, `evaluate`):
+
+```bash
+H="--set data.holdout_groups=[$g]"; S="--set embedder.params.model=BAAI/bge-small-en-v1.5 --set embedder.params.dim=384"
+python -m llmrouter <bước> --config configs/experiments/sw_ranking_embedllm_small_tuned.yaml $H --set name=sw_ranking_tuned_small_lobo_$g
+python -m llmrouter <bước> --config configs/experiments/sw_ranking_embedllm.yaml $S $H --set name=sw_ranking_full_small_lobo_$g
+```
+
+Cùng 3 thí nghiệm của cổng toán ([`math_gate.md`](math_gate.md)): 56 lệnh, 2 luồng, khoảng 13 phút, CPU, 0 USD.
+
+#### Sự cố
+
+**Phép đo gộp chốt trong kế hoạch bị lệch.** Kế hoạch lấy `P` thô của mỗi câu từ lần chạy đã giấu bộ của câu đó rồi trộn
+lại. Kết quả là 0,462 / 0,455 / 0,471 / 0,458 (bản mặc định 0,336 / 0,341 / 0,354 / 0,402), thấp hơn cả random. Nguyên
+nhân: giấu một bộ mà Strong có lợi nhiều thì mức `P` chung của lần fit đó tụt xuống, nên thang `P` giữa 10 lần chạy lệch
+ngược chiều với lợi ích thật; bản mặc định có `P` gần hằng số nên lệch nặng nhất. Đã thay bằng **phân vị của `P` so với các
+câu test thuộc 9 bộ còn lại trong cùng lần chạy** (gần với cách α hoạt động). Cách sửa này chọn **sau khi** đã xem số thô.
+
+#### Kết quả
+
+APGR trên bộ bị giấu (bản tinh chỉnh, chép từ `summary.json`; CI 95% bootstrap 2.000 lần, tính ngoài CLI). Random 0,48–0,50
+ở các ô có CI. Số trong ngoặc tròn là ô có khoảng cách Strong − Small dưới 0,1, không diễn giải (vấn đề J). Tier tính lại ở mỗi
+lần chạy; giấu mmlu làm 19/102 model đổi tier, các bộ khác 0–4.
+
+| Bộ bị giấu (số câu) | tier 4 / 1 | tier 5 / 2 | tier 5 / 3 | Llama-3 70B / 8B |
+| --- | --- | --- | --- | --- |
+| mmlu (14.015) | 0,530 [0,525, 0,535] | 0,505 [0,499, 0,510] | 0,503 [0,496, 0,509] | 0,483 [0,468, 0,498] |
+| gpqa (5.666) | (0,672) | (0,498) | (0,500) | (0,423) |
+| medmcqa (4.183) | 0,547 [0,531, 0,563] | 0,531 [0,520, 0,543] | 0,528 [0,515, 0,541] | 0,516 [0,483, 0,550] |
+| mathqa (2.972) | 0,518 [0,490, 0,545] | 0,520 [0,500, 0,538] | 0,525 [0,503, 0,547] | 0,544 [0,505, 0,580] |
+| asdiv (2.303) | (0,496) | (0,478) | (0,591) | (0,465) |
+| social_iqa (1.930) | (0,785) | (0,135) | (−0,610) | không tính được |
+| piqa (1.606) | 0,507 [0,486, 0,528] | (0,538) | (0,520) | (0,542) |
+| gsm8k (1.319) | 0,483 [0,476, 0,491] | 0,498 [0,490, 0,505] | 0,501 [0,493, 0,510] | 0,536 [0,491, 0,582] |
+| truthfulqa (814) | 0,475 [0,449, 0,498] | 0,510 [0,480, 0,542] | 0,527 [0,495, 0,562] | (0,597) |
+| logiqa (651) | (0,582) | 0,535 [0,493, 0,579] | 0,542 [0,504, 0,591] | 0,591 [0,511, 0,684] |
+
+Gộp trên 3.134 câu test gốc, cùng nhãn (**tính ngoài CLI**, `P` đổi sang phân vị). Mỗi ô APGR [CI 95%] / CPT(50%) / CPT(80%):
+
+| Cặp | Tinh chỉnh, giấu bộ | Tinh chỉnh, không giấu | Mặc định, giấu bộ (APGR) | Random |
+| --- | --- | --- | --- | --- |
+| tier 4 / tier 1 | 0,549 [0,532, 0,565] / 41,6% / 72,6% | 0,696 / 25,2% / 51,2% | 0,521 [0,505, 0,540] | 0,503 / 49,4% / 79,5% |
+| tier 5 / tier 2 | 0,535 [0,518, 0,550] / 44,7% / 74,4% | 0,663 / 30,5% / 55,5% | 0,515 [0,499, 0,532] | 0,499 / 50,2% / 80,1% |
+| tier 5 / tier 3 | 0,525 [0,506, 0,544] / 45,6% / 75,8% | 0,664 / 31,1% / 56,9% | 0,531 [0,512, 0,550] | 0,497 / 50,4% / 80,3% |
+| Llama-3 70B / 8B | 0,503 [0,465, 0,542] / 47,5% / 74,3% | 0,597 / 40,4% / 65,2% | 0,522 [0,484, 0,559] | 0,499 / 49,7% / 79,7% |
+
+Bỏ mmlu khỏi phép gộp thì bản tinh chỉnh còn 0,499 / 0,503 / 0,489 / 0,491.
+
+Ngưỡng α không chuyển sang bộ mới. α tính cho 50% Strong trên val của 9 bộ còn lại, tier 5 / 2, bản tinh chỉnh:
+
+| Bộ bị giấu | Strong − Small | Tỉ lệ gửi Strong (đích 50%) |
+| --- | --- | --- |
+| gsm8k | 0,492 | 1% |
+| mmlu | 0,291 | 85% |
+| medmcqa | 0,252 | 80% |
+| mathqa | 0,159 | 47% |
+| truthfulqa | 0,150 | 69% |
+| logiqa | 0,144 | 22% |
+| piqa | 0,048 | 20% |
+| gpqa | 0,027 | 77% |
+| asdiv | 0,014 | 73% |
+| social_iqa | 0,003 | 22% |
+
+#### Nhận xét
+
+1. **Phần lớn lợi thế mất khi gặp bộ mới.** Ở ba cặp tier, phần APGR vượt 0,5 giảm khoảng 75–85%. CI vẫn trên 0,5 nhưng phần
+   còn lại rất nhỏ và phụ thuộc vào mmlu. Cặp Llama-3: không có bằng chứng hơn random.
+2. **Trong bộ mới, router gần như không xếp hạng được câu**: các ô có CI đều trong khoảng 0,47–0,60, phần lớn 0,50–0,55.
+3. **Đoán sai độ khó của bộ mới, đáng lo nhất là gsm8k**: Strong có lợi nhiều nhất nhưng chỉ khoảng 1% câu được gửi Strong. Khả
+   năng là do các câu gần nhất thuộc mathqa và asdiv, nơi Strong ít lợi hơn; chưa kiểm trực tiếp.
+4. Bản tinh chỉnh không thể hiện lợi thế nhất quán so với mặc định khi giấu bộ: APGR cao hơn ở 2 cặp, thấp hơn ở 2 cặp, chưa tính CI
+   của hiệu. Mức tăng +0,025 đến +0,038 trên test thường là cho câu cùng loại với train.
+5. Khi báo cáo phải nêu cả hai số: APGR trên test thường là cho **loại câu đã có trong train**.
+
+#### Hạn chế và việc tiếp theo
+
+- Phép gộp bằng phân vị là phân tích hậu kiểm; bảng theo từng bộ và bảng α không bị ảnh hưởng bởi lỗi thang `P`.
+- `gamma`, `top_k` chọn trên val có đủ 10 bộ, nên số giấu bộ vẫn hơi lạc quan.
+- Mới giấu bộ cho bge-small, một seed. Chưa giấu model (lomo).
+- Tiếp: thêm dữ liệu đa dạng hơn hoặc câu gần với người dùng thật; dùng giấu bộ làm phép đo bắt buộc khi so với Matrix
+  Factorization; cân nhắc báo "câu lạ" khi độ giống cao nhất với train thấp.
+
+### 2026-12-29 — Đo cấu hình tinh chỉnh (`gamma = 1e4`, `top_k = 100`) trên test
+
+#### Mục tiêu / vấn đề cần giải
+
+Điểm thắng của lần quét val (mục ngay dưới) có hơn mặc định trên test không, nhất là với cặp Llama-3 70B / 8B vốn giảm
+trên val.
+
+#### Thay đổi
+
+Config mới `configs/experiments/sw_ranking_embedllm_small_tuned.yaml`. Không đổi code router; mặc định trong
+`SWRankingRouter` vẫn theo bài báo.
+
+#### Quy trình chạy
+
+```bash
+C="--config configs/experiments/sw_ranking_embedllm_small_tuned.yaml"
+python -m llmrouter fit $C && python -m llmrouter calibrate $C && python -m llmrouter evaluate $C
+```
+
+48 giây trên CPU, 0 USD, embedding lấy từ cache. Test chỉ chạy cho cấu hình này; tiêu chí chọn (APGR trung bình 4 cặp
+trên val) chốt trước khi quét.
+
+#### Sự cố
+
+Không có. CLI bỏ cặp Llama-3 trên social_iqa như lần trước (hai bên cùng điểm trung bình).
+
+#### Kết quả
+
+Test, all 3.134 câu (loại 297), fit trên EmbedLLM train (28.502 câu, 710.176 dòng trận, 5 tier), seed 0. Mỗi ô là APGR /
+CPT(50%) / CPT(80%); random là trung bình 20 seed; CI bootstrap ghép cặp 2.000 lần, **tính ngoài CLI**:
+
+| Cặp | Tinh chỉnh | Mặc định (`sw_ranking_full_small`) | Random | Hiệu APGR [CI 95%] |
+| --- | --- | --- | --- | --- |
+| tier 4 / tier 1 | 0,696 / 25,2% / 51,2% | 0,671 / 26,6% / 57,3% | 0,503 / 49,4% / 79,5% | +0,025 [+0,017, +0,035] |
+| tier 5 / tier 2 | 0,663 / 30,5% / 55,5% | 0,637 / 32,9% / 59,9% | 0,499 / 50,2% / 80,1% | +0,026 [+0,017, +0,035] |
+| tier 5 / tier 3 | 0,664 / 31,1% / 56,9% | 0,625 / 34,4% / 61,2% | 0,497 / 50,4% / 80,3% | +0,038 [+0,026, +0,051] |
+| Llama-3 70B / 8B | 0,597 / 40,4% / 65,2% | 0,579 / 38,3% / 68,8% | 0,499 / 49,7% / 79,7% | +0,018 [−0,008, +0,046] |
+
+APGR trong từng bộ (tinh chỉnh / mặc định), ba bộ trên 200 câu có khoảng cách Strong − Small ≥ 0,1 ở mọi cặp:
+
+| Cặp | mmlu (1.240) | medmcqa (431) | mathqa (223) |
+| --- | --- | --- | --- |
+| tier 4 / tier 1 | 0,588 / 0,585 | 0,622 / 0,591 | 0,529 / 0,476 |
+| tier 5 / tier 2 | 0,535 / 0,517 (CI > 0) | 0,580 / 0,539 | 0,575 / 0,474 (CI > 0) |
+| tier 5 / tier 3 | 0,556 / 0,509 (CI > 0) | 0,567 / 0,524 | 0,565 / 0,446 (CI > 0) |
+| Llama-3 70B / 8B | 0,548 / 0,498 | 0,469 / 0,539 | 0,495 / 0,516 |
+
+Hai chỗ kém đi có CI không chứa 0: gsm8k của cặp Llama-3 (117 câu; 0,590 so với 0,701, hiệu −0,111 [−0,304, −0,005]) và
+asdiv của tier 5 / 3 (hiệu −0,132, nhưng khoảng cách Strong − Small là −0,022 nên APGR ở đây không có nghĩa).
+
+α cho 20 / 50 / 80% Strong của tier 5 / 2 (`thresholds.json`): 0,6472 / 0,5953 / 0,5246, so với 0,6005 / 0,5978 / 0,5950
+của mặc định.
+
+#### Nhận xét
+
+1. Ba cặp tier tăng có ý nghĩa thống kê. Cặp model thật Llama-3 70B / 8B thì chưa: CI chứa 0, CPT(50%) xấu đi, CPT(80%)
+   tốt lên.
+2. Một phần mức tăng nằm **trong** từng bộ (mmlu, mathqa ở tier 5 / 2 và 5 / 3), không chỉ do nhận ra bộ. Mức trong bộ
+   vẫn thấp (phần lớn 0,53–0,62).
+
+#### Hạn chế và việc tiếp theo
+
+- Xem nhiều bộ cùng lúc mà không hiệu chỉnh so sánh bội; kết quả theo bộ chỉ để gợi ý.
+- Chưa tính lại phần phương sai `P` giữa các bộ và mốc "trung bình theo bộ" (vấn đề I).
+- Chỉ đúng cho bge-small; bge-m3 phải quét lại. Chưa kiểm giấu bộ, giấu model với tham số mới.
+- App vẫn trỏ tới `sw_ranking_full_small` (`configs/serving/app.yaml`).
+
+### 2026-12-29 — Quét `gamma` × `top_k` trên val (bge-small)
+
+#### Mục tiêu / vấn đề cần giải
+
+Với tham số mặc định, `P` gần như phẳng (α cho 20% và 80% Strong chỉ cách nhau khoảng 0,006 ở cặp tier 5 / 2). Quét
+`gamma` và `top_k` để trọng số tập trung hơn vào các câu gần.
+
+#### Thay đổi
+
+Không đổi code router. Dùng lệnh `sweep` mới ([`khung.md`](khung.md), 2026-12-29;
+[ADR 0009](../../decisions/0009-sweep-on-val.md)) với config `sw_ranking_embedllm_small_sweep.yaml`: 7 × 7 = 49 điểm.
+
+#### Quy trình chạy
+
+```bash
+python -m llmrouter sweep --config configs/experiments/sw_ranking_embedllm_small_sweep.yaml
+```
+
+Khoảng 2 phút 45 giây trên CPU, 0 USD.
+
+#### Sự cố
+
+Không có.
+
+#### Kết quả
+
+Fit trên EmbedLLM train; chấm trên **val**, 3.248 câu (loại 280 câu nhiễm chéo). Đây không phải số test, không so trực
+tiếp với các bảng 2026-12-13 và 2026-12-22. APGR trung bình 4 cặp:
+
+| `gamma` \ `top_k` | null | 5000 | 1000 | 300 | 100 | 50 | 20 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 10 (mặc định) | 0,6463 | 0,6437 | 0,6578 | 0,6636 | 0,6650 | 0,6648 | 0,6603 |
+| 1e2 | 0,6489 | 0,6477 | 0,6589 | 0,6646 | 0,6656 | 0,6658 | 0,6590 |
+| 1e4 | 0,6528 | 0,6528 | 0,6611 | 0,6664 | **0,6681** | 0,6650 | 0,6585 |
+| 1e6 | 0,6589 | 0,6584 | 0,6619 | 0,6672 | 0,6663 | 0,6607 | 0,6538 |
+| 1e8 | 0,6611 | 0,6613 | 0,6626 | 0,6640 | 0,6595 | 0,6550 | 0,6492 |
+| 1e12 | 0,6531 | 0,6525 | 0,6523 | 0,6509 | 0,6464 | 0,6425 | 0,6375 |
+| 1e16 | 0,6351 | 0,6351 | 0,6347 | 0,6347 | 0,6326 | 0,6295 | 0,6265 |
+
+Điểm được chọn (`gamma = 1e4`, `top_k = 100`) so với mặc định; "khoảng α" là `alpha_range_20_80`:
+
+| Cặp (val) | được chọn: APGR / CPT50 / CPT80 | mặc định: APGR / CPT50 / CPT80 | random APGR | khoảng α: chọn / mặc định |
+| --- | --- | --- | --- | --- |
+| tier 4 / tier 1 | 0,7049 / 25,0% / 49,8% | 0,6656 / 27,5% / 55,7% | 0,5040 | 0,1390 / 0,0076 |
+| tier 5 / tier 2 | 0,6799 / 29,6% / 52,7% | 0,6507 / 31,7% / 55,6% | 0,4999 | 0,1263 / 0,0056 |
+| tier 5 / tier 3 | 0,6726 / 30,5% / 53,5% | 0,6431 / 33,7% / 56,6% | 0,4972 | 0,0853 / 0,0039 |
+| Llama-3 70B / 8B | 0,6152 / 36,8% / 63,2% | 0,6257 / 34,7% / 59,0% | 0,5050 | 0,0587 / 0,0027 |
+
+`sweep` không chạy `logreg`, nên không có mốc `logreg` trên val (ADR 0010: mốc bắt buộc chỉ còn `random`).
+
+#### Nhận xét
+
+- APGR trung bình tăng 0,022 so với mặc định. Ba cặp tier tăng 0,029–0,039; riêng Llama-3 70B / 8B **giảm** 0,011.
+- Khoảng α rộng ra 18–22 lần, nên `P` không còn phẳng như trước.
+- `top_k` nhỏ (50–300) đã đem lại phần lớn mức tăng ngay ở `gamma = 10`. Vùng quanh điểm thắng khá bằng: (1e6, 300)
+  đạt 0,6672, kém 0,0009, nên không nên coi đúng cặp tham số này là tối ưu.
+- `gamma` từ 1e12 trở lên kém hẳn.
+
+#### Hạn chế và việc tiếp theo
+
+- Số val của điểm thắng là lạc quan (chọn tốt nhất trong 49 điểm); chưa có khoảng tin cậy cho mức tăng.
+- Tiếp: ghi `gamma = 1e4`, `top_k = 100` vào config riêng, `fit` → `calibrate` → `evaluate` một lần trên test, chú ý
+  cặp Llama-3 70B / 8B.
+
+### 2026-12-22 — Chạy lại bản đầy đủ trên máy mới (tái hiện 2026-12-13)
+
+#### Mục tiêu / vấn đề cần giải
+
+Repo clone sang máy mới, không có `data/` và `experiments/`. Chạy lại đúng dữ liệu và cấu hình 2026-12-13 để
+xem kết quả có tái hiện được không. Không tuning.
+
+#### Thay đổi
+
+Không đổi code, config hay siêu tham số. Khác về môi trường: embed bằng CPU fp32 (máy cũ: GPU RTX 3050, fp16);
+Windows, Python 3.11.18, torch 2.16.0, sentence-transformers 6.3.0, numpy 2.4.6, pandas 3.1.2, scikit-learn 1.9.1.
+
+#### Quy trình chạy
+
+`prepare-data` tải lại EmbedLLM, `info`, smoke 2.000 câu, rồi đúng chuỗi lệnh của mục 2026-12-13 bên dưới (cùng
+`--set`, cùng tên `*_full_small`), với `PYTHONUTF8=1`. `sw_ranking fit` chạy trước để tạo cache embedding, các
+chuỗi còn lại chạy song song. i7-13700, 32 GB RAM, 0 USD; `sw_ranking fit` gồm embed 9 phút 7 giây (smoke chạy cùng
+lúc), phần còn lại 91 giây.
+
+#### Sự cố
+
+2 / 208 test đỏ (`tests/test_report_export.py`): `report/` trống nên thiếu `report/tools/export_results.py`. Không
+liên quan tới router.
+
+#### Kết quả
+
+Dữ liệu khớp hoàn toàn: 3.995.376 dòng, 35.673 câu × 112 model; train / val / test 28.502 / 3.528 / 3.431; 102 model
+trong 5 tier; 710.176 dòng trận; nhiễm chéo loại 297 câu test, 280 câu val; còn 3.134 câu test.
+
+| Cặp (all, 3.134 câu) | sw_ranking APGR / CPT50 / CPT80 | logreg APGR / CPT50 / CPT80 | random APGR | SW, logreg máy cũ (APGR) |
+| --- | --- | --- | --- | --- |
+| tier 4 / tier 1 | 0,6714 / 26,6% / 57,3% | 0,6833 / 25,5% / 54,2% | 0,5033 | 0,671; 0,683 |
+| tier 5 / tier 2 | 0,6368 / 32,9% / 59,9% | 0,6480 / 32,7% / 58,6% | 0,4991 | 0,637; 0,648 |
+| tier 5 / tier 3 | 0,6255 / 34,4% / 61,2% | 0,6370 / 33,6% / 58,6% | 0,4970 | 0,625; 0,637 |
+| Llama-3 70B / 8B | 0,5792 / 38,3% / 68,8% | 0,5920 / 36,1% / 67,0% | 0,4985 | 0,579; 0,592 |
+
+So cả 10 dòng của bảng 2026-12-13 (90 số, gồm mmlu, medmcqa, gpqa, gsm8k): 79 số trùng ở độ chính xác đã ghi, lệch
+APGR lớn nhất 0,0026 (logreg, gpqa tier 5 / 2: 0,7134 so với 0,716). Với riêng SW, lệch APGR lớn nhất 0,0007. α của
+SW (tier 5 / 2) cho 20 / 50 / 80% Strong là 0,6005 / 0,5978 / 0,5950, trùng máy cũ. Smoke cũng trùng. So sánh bằng
+script tạm ngoài CLI, đọc `summary.json`.
+
+#### Nhận xét
+
+Kết quả 2026-12-13 tái hiện được. Thứ tự logreg > SW > random trên `all` giữ nguyên ở cả 4 cặp, `P` vẫn phẳng, nên
+kết luận cũ không đổi: cổng G1 chưa qua. Nguyên nhân lệch nhỏ chưa kiểm riêng; nhiều khả năng do fp32 / fp16 và
+phiên bản thư viện.
+
+#### Hạn chế và việc tiếp theo
+
+Chưa tính lại CI bootstrap của hiệu SW − logreg. Việc tiếp theo giữ như mục 2026-12-13.
 
 ### 2026-12-13 — Chạy đầy đủ EmbedLLM với bge-small
 

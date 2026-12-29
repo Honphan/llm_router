@@ -7,11 +7,44 @@ Nhật ký riêng của router `logreg` (mốc hồi quy logistic theo tier). Gi
 
 | Ngày | Biến thể | Thí nghiệm | APGR (cặp, bộ) | Kết luận ngắn |
 | --- | --- | --- | --- | --- |
+| 2026-12-22 | chạy lại trên máy mới (CPU fp32), không đổi gì | `logreg_full_small` | all: tier5/2 0,648; Llama-3 70B/8B 0,592 | tái hiện được 2026-12-13 (lệch APGR ≤ 0,0026) |
 | 2026-12-13 | đầy đủ EmbedLLM, bge-small | `logreg_full_small` | all: tier5/2 0,648; Llama-3 70B/8B 0,592 | hơn random ở mọi cặp, hơn SW có ý nghĩa (+0,011 đến +0,013) |
 | 2026-12-12 | smoke: EmbedLLM mẫu 2.000 câu, bge-small | `logreg_smoke` | tier5/2 all 0,615; Llama-3 70B/8B all 0,504 | hơn random với cặp tier xa, ngang SW; cặp tier kề nhau ≈ random |
 | 2026-12-10 | cài đặt đầu tiên | chưa chạy dữ liệu thật | — | khớp sklearn với 2 tier; thắng random trên dữ liệu giả lập |
 
 ## Nhật ký
+
+### 2026-12-22 — Chạy lại bản đầy đủ trên máy mới (tái hiện 2026-12-13)
+
+#### Mục tiêu / vấn đề cần giải
+
+Kiểm tra mốc logreg có tái hiện được trên máy mới không. Không tuning.
+
+#### Thay đổi
+
+Không đổi code, config hay siêu tham số; embed bằng CPU fp32 thay vì GPU fp16.
+
+#### Quy trình chạy
+
+Chung với [sw_ranking, 2026-12-22](sw_ranking.md).
+
+#### Sự cố
+
+Không có.
+
+#### Kết quả
+
+All (3.134 câu), APGR / CPT50 / CPT80: tier 4/1 0,6833 / 25,5% / 54,2%; tier 5/2 0,6480 / 32,7% / 58,6%; tier 5/3
+0,6370 / 33,6% / 58,6%; Llama-3 70B/8B 0,5920 / 36,1% / 67,0%; random 0,497–0,503. Trên `all` lệch máy cũ không quá
+0,0003 APGR; lệch lớn nhất ở bộ gpqa, tier 5/2: 0,7134 so với 0,716.
+
+#### Nhận xét
+
+Khớp máy cũ; logreg vẫn hơn SW ở cả 4 cặp.
+
+#### Hạn chế và việc tiếp theo
+
+Giữ như mục 2026-12-13.
 
 ### 2026-12-13 — Chạy đầy đủ EmbedLLM với bge-small
 

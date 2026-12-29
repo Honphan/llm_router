@@ -33,13 +33,13 @@ Làm tuần tự; không nhảy bước. Mỗi bước xong thì đánh dấu tr
 - Tạo `configs/experiments/${name}_embedllm.yaml` (include `../embeddings/bge_m3.yaml`, `../data/embedllm.yaml`).
 - Chạy thử trên mẫu nhỏ dữ liệu thật (hỏi người dùng trước nếu chưa có `data/processed/embedllm_correctness.parquet`):
   `fit`, `calibrate`, `evaluate` với `--set data.sample_questions=2000 --set name=${name}_smoke`; so với
-  `random` và `logreg` trên cùng cặp.
+  `random` và `sw_ranking` trên cùng cặp.
 
 ## 5. Tài liệu và trạng thái
 - Viết `docs/experiments/$name.md` theo khung của `docs/experiments/sw_ranking.md`: trực giác, bảng công
   thức ↔ vị trí code, khác biệt so với bài báo, bảng núm vặn, thí nghiệm gợi ý.
 - Tạo `docs/experiments/log/$name.md` theo khuôn ở đầu `docs/experiments/log/sw_ranking.md`, với mục đầu
-  tiên cho đợt cài đặt này: router trước vướng gì, router này giải thế nào, kết quả kèm random và logreg.
+  tiên cho đợt cài đặt này: router trước vướng gì, router này giải thế nào, kết quả kèm random và sw_ranking.
 - Thêm một mục vào "Dòng thời gian" của `docs/experiments/LOG.md` (vấn đề của bước trước → cách giải →
   kết quả → vấn đề còn lại).
 - Báo cáo tiến độ LaTeX: `Copy-Item progress-report/_template.tex progress-report/$name.tex`, điền các
@@ -49,4 +49,4 @@ Làm tuần tự; không nhảy bước. Mỗi bước xong thì đánh dấu tr
 - Chạy `make test`. Nhờ subagent `code-reviewer` rà lại diff trước khi báo xong.
 
 ## Báo cáo cuối
-Nêu: file đã tạo, kết quả (cặp, bộ, APGR, CPT(50%), mốc random/logreg), việc còn lại (ví dụ chạy đầy đủ cần GPU).
+Nêu: file đã tạo, kết quả (cặp, bộ, APGR, CPT(50%), mốc random, so với sw_ranking), việc còn lại (ví dụ chạy đầy đủ cần GPU).

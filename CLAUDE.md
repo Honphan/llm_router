@@ -14,6 +14,7 @@ ADR 0006. Trạng thái và việc đang làm: @docs/ROADMAP.md
 - Tải + chuyển EmbedLLM (~3,3 GB, một lần): `python -m llmrouter prepare-data --config configs/experiments/sw_ranking_embedllm.yaml`
 - Chạy nhanh trên mẫu 2000 câu, bge-small: `make smoke`; một thí nghiệm đầy đủ: `make run EXP=<tên>`
 - Vòng đời router: `python -m llmrouter {info|fit|calibrate|evaluate|report} --config configs/experiments/<x>.yaml`
+- Chọn siêu tham số trên val (lưới ở `sweep.grid`, ADR 0009): `python -m llmrouter sweep --config configs/experiments/sw_ranking_embedllm_small_sweep.yaml`
 - Cổng toán: `python -m llmrouter {gate-fit|gate-evaluate} --config configs/experiments/gate_embedllm.yaml`
 - Chọn vai trò cho câu hỏi: `python -m llmrouter route --config configs/serving/demo.yaml --prompt "..."`
 - Ghi đè cấu hình một lần: `--set router.params.gamma=5`, `--set data.sample_questions=2000`
@@ -63,8 +64,8 @@ Thêm gói Python: sửa `pyproject.toml` rồi `uv pip install -e ".[...]"`. Kh
 5. **Kết quả không sửa tay.** `experiments/` chỉ do CLI ghi. Muốn số khác thì chạy lại, không sửa file.
 6. **Không rò rỉ dữ liệu đánh giá.** Chia theo câu hỏi; tier và router chỉ dùng train; siêu tham số chọn
    trên val; số báo cáo chỉ từ test, sau khi loại câu có cosine ≥ 0.95 với câu train.
-7. **So với baseline.** Mọi con số router báo cáo phải kèm `random` (cùng test, cùng seed) và `logreg`;
-   cổng toán kèm mốc `keyword`.
+7. **So với baseline.** Mọi con số router báo cáo phải kèm `random` (cùng test, cùng seed); khi có
+   `matrix_factorization` thì so SW và MF với nhau (ADR 0010). Cổng toán kèm mốc `keyword`.
 
 ## Quy trình làm việc
 
@@ -103,4 +104,4 @@ Thêm gói Python: sửa `pyproject.toml` rồi `uv pip install -e ".[...]"`. Kh
   battle/embedding.
 - Tài liệu và giải thích cho người dùng viết tiếng Việt; tên biến, docstring, commit viết tiếng Anh.
 - Khi tóm tắt kết quả: luôn nêu cặp (tier/model), bộ benchmark, dữ liệu huấn luyện, APGR, CPT(50%), CPT(80%)
-  và các mốc (random, logreg).
+  và mốc random.

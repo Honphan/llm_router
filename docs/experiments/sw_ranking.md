@@ -74,11 +74,14 @@ State trong `experiments/<tên>/router/`: `meta.json` (tham số, embedder, `n_t
 - **Viết số mũ đúng kiểu YAML trong `--set`**: `router.params.gamma=1.0e+8`. `1e8` bị đọc thành chuỗi.
 - **`gamma ≥ 2e19` tràn float32** (trọng số lớn nhất là `gamma^2`).
 - **`prior` tính theo đơn vị trọng số**, nằm trong `[gamma, gamma^2]` mỗi câu: đặt theo bội của `gamma^2`.
-- **Không chọn tham số theo test** (bất biến 6): chọn trên val.
+- **Không chọn tham số theo test** (bất biến 6): chọn trên val bằng `python -m llmrouter sweep` (ADR 0009).
+- **Khuyến nghị cho bge-small, 5 tier**: `gamma = 1e4`, `top_k = 100` (quét 49 điểm trên val, 2026-12-29;
+  `configs/experiments/sw_ranking_embedllm_small_tuned.yaml`). Mặc định trong code vẫn theo bài báo. Đổi embedder
+  thì phải quét lại vì phân bố cosine khác.
 
 ## Thí nghiệm gợi ý
 
-- Quét `gamma` (10, 1e2, 1e4, 1e8), `top_k` (null, 1000, 200, 50) và `tie_policy` trên val.
+- ~~Quét `gamma`, `top_k` với bge-small~~ (xong 2026-12-29). Còn `tie_policy`, và quét lại với bge-m3.
 - Số tier 3, 5, 7, 10 (`--set data.n_tiers=…`), chọn theo APGR trên val (câu hỏi mở của thiết kế).
-- So với `logreg` và `random` trên cùng cặp, cùng bộ test, cùng seed.
+- So với `random` (và `matrix_factorization` khi có) trên cùng cặp, cùng bộ test, cùng seed.
 - Đổi embedder: `bge-m3` so với `bge-small` (tiếng Anh) để đo giá của đa ngữ.

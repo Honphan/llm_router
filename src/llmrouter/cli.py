@@ -1,6 +1,7 @@
 """Command line: ``python -m llmrouter <command> --config <experiment.yaml>``.
 
-Commands: prepare-data, info, fit, calibrate, evaluate, gate-fit, gate-evaluate, route, report.
+Commands: prepare-data, info, sweep, fit, calibrate, evaluate, gate-fit, gate-evaluate, route,
+report.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ log = logging.getLogger("llmrouter")
 DESCRIPTIONS = {
     "prepare-data": "download public raw data and convert it to the correctness table",
     "info": "describe questions, splits, model tiers and tier battles",
+    "sweep": "score a grid of router parameters (sweep.grid) on the val split",
     "fit": "fit the easy/hard router on the train split and save it",
     "calibrate": "store val-set tier scores (alpha reference) and thresholds for eval pairs",
     "evaluate": "APGR / CPT of every eval pair on the test split, with the random baseline",
@@ -69,6 +71,7 @@ def _run(args: argparse.Namespace) -> Any:
     steps = {
         "prepare-data": pipeline.prepare_sources,
         "info": pipeline.info,
+        "sweep": pipeline.sweep,
         "fit": pipeline.fit,
         "evaluate": pipeline.evaluate,
         "gate-fit": pipeline.gate_fit,

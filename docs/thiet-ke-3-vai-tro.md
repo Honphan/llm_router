@@ -16,7 +16,7 @@ Thiết kế dựa trên bài báo RouteLLM (Ong et al., ICLR 2025), mở rộng
 **Chỉ số thành công (đề xuất, cần chốt)**
 
 - Trên tập test: đạt ≥ 90% chất lượng của Strong với ≤ 50% lượt gọi Strong.
-- Router (SW hoặc MF) thắng mốc random và mốc logistic regression về APGR.
+- Router (SW hoặc MF) thắng mốc random về APGR; so SW với MF (ADR 0010).
 - Đổi sang một cặp Small/Strong khác chỉ bằng UI mà chỉ số trên vẫn đạt.
 
 ## Phạm vi
@@ -121,7 +121,7 @@ Router được train chủ yếu bằng dữ liệu công khai đã có sẵn k
 
 - SW Ranking: dùng code hiện có, Bradley-Terry trên 5 tier, không cần train. Thử `top_k`, `gamma`.
 - Matrix Factorization: học vector cho từng tier, train trên CPU (Adam, lr 3e-4, batch 64, khoảng 10 epoch theo bài báo).
-- Mốc so sánh: logistic regression trên embedding dự đoán nhãn "khó". SW và MF phải thắng mốc này.
+- Mốc so sánh: random; SW và MF so với nhau (ADR 0010 bỏ mốc logistic regression).
 
 **Quy tắc dữ liệu**
 
@@ -252,7 +252,7 @@ Mọi con số báo cáo cuối cùng đo trên tập test với đúng model, �
 - Chi phí thực tế ($ hoặc GPU-giây mỗi câu), tỉ lệ gọi từng vai, độ trễ.
 - Độ chính xác của cổng toán (precision, recall), và điểm toán theo mức 1–5 của MATH.
 
-**Mốc so sánh**: gửi hết Strong; gửi hết Small; "chỉ dùng cổng" (không bao giờ gọi Strong); random cùng ngân sách; logistic regression; oracle (model rẻ nhất mà vẫn đạt điểm cao nhất).
+**Mốc so sánh**: gửi hết Strong; gửi hết Small; "chỉ dùng cổng" (không bao giờ gọi Strong); random cùng ngân sách; oracle (model rẻ nhất mà vẫn đạt điểm cao nhất).
 
 **Thí nghiệm**
 
@@ -298,7 +298,7 @@ Dự án chia 5 giai đoạn; mỗi giai đoạn chỉ bắt đầu khi giai đo
 ```mermaid
 flowchart TB
   P1["1. Dữ liệu và router<br/>EmbedLLM → trận đấu, 5 tier, SW Ranking, cổng toán (laptop)"]
-  G1{{"Cổng: router và cổng toán thắng random và logistic regression trên tập val"}}
+  G1{{"Cổng: router và cổng toán thắng mốc (random, keyword) trên tập val"}}
   P2["2. Router API<br/>FastAPI /v1/chat/completions, cấu hình SQLite, dự phòng, log chi phí"]
   G2{{"Cổng: tập test qua API khớp kết quả evaluate"}}
   P3["3. Giao diện và Thư viện model<br/>Streamlit 4 màn hình, Kiểm tra kết nối, Đo nhanh, gợi ý cấu hình"]

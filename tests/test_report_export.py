@@ -6,7 +6,17 @@ import importlib.util
 import json
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[1] / "report" / "tools" / "export_results.py"
+import pytest
+
+REPORT_DIR = Path(__file__).resolve().parents[1] / "report"
+SCRIPT = REPORT_DIR / "tools" / "export_results.py"
+
+# report/ is a separate git repo; an empty directory means it was not checked out. When it has
+# content, a missing script must still fail.
+pytestmark = pytest.mark.skipif(
+    not REPORT_DIR.is_dir() or not any(REPORT_DIR.iterdir()),
+    reason="report/ is not checked out",
+)
 
 
 def _load():

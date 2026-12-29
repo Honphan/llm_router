@@ -14,7 +14,7 @@ paths:
 - Giá trị chứa `${...}` trong dạng `{a: b}` một dòng phải nằm trong ngoặc kép.
 - Khóa API chỉ xuất hiện dưới dạng `${TEN_BIEN}`, không bao giờ là giá trị thật.
 - `experiments/<tên>/` do CLI ghi, không sửa tay; `config.resolved.json` là nguồn sự thật cho cấu hình đã chạy.
-- So sánh bằng các mốc `random` và `logreg` trên cùng cặp, cùng bộ test; số bài báo RouteLLM (cặp gpt-4 /
+- So sánh bằng mốc `random` (và `matrix_factorization` khi có, ADR 0010) trên cùng cặp, cùng bộ test; số bài báo RouteLLM (cặp gpt-4 /
   Mixtral) không còn so trực tiếp được.
 
 ## Ghi log (hai tầng, đều trong `docs/experiments/`)

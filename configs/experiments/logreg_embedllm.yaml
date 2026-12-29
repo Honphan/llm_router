@@ -1,4 +1,4 @@
-# Linear (logistic regression) baseline over 5 tiers; SW Ranking and MF must beat it.
+# Linear (logistic regression) router over 5 tiers; optional since ADR 0010.
 include:
   - ../embeddings/bge_m3.yaml
   - ../data/embedllm.yaml

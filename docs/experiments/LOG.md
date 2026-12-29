@@ -14,13 +14,38 @@ quả tổng hợp và bảng dữ liệu. Dùng làm xương sống khi viết 
 - **Quyết định** có phương án bị loại ghi thành ADR ở [`../decisions/`](../decisions/README.md); log chỉ
   tóm tắt và trỏ sang.
 - Số liệu chép từ `experiments/<tên>/eval/<cặp>/<bộ>/summary.json` (do CLI ghi), luôn kèm router `random`
-  trên cùng cặp, bộ và seed, và mốc `logreg`. Ghi lệnh `--set` đầy đủ nếu có.
+  trên cùng cặp, bộ và seed (trước 2026-12-29 kèm cả `logreg`, ADR 0010). Ghi lệnh `--set` đầy đủ nếu có.
 
 ## Dòng thời gian
 
 Từ 2026-12-10: router 3 vai trò theo tier, dữ liệu EmbedLLM, benchmark là phần test của EmbedLLM theo từng
 bộ gốc. Trước đó: cặp gpt-4-1106-preview (mạnh) / mixtral-8x7b-instruct-v0.1 (yếu), dữ liệu Arena/judge.
 Random là trung bình ± CI 95% trên 20 seed, cùng benchmark đã lọc nhiễm chéo.
+
+### 2026-12-29 — Giấu bộ: SW Ranking mất phần lớn lợi thế với loại câu mới, cổng toán vẫn dùng được
+
+- **Vấn đề của bước trước.** Test cùng 10 bộ với train (vấn đề E, H, I), nên chưa biết APGR 0,60–0,70 đến từ nhận ra câu khó hay
+  nhận ra bộ quen.
+- **Cách giải quyết.** Giấu lần lượt từng bộ khỏi train và val (ADR 0007): 10 bộ × 2 cấu hình SW, 3 bộ toán cho cổng toán.
+- **Kết quả.** Gộp trên 3.134 câu test (tính ngoài CLI), APGR khi giấu bộ 0,549 / 0,535 / 0,525 / 0,503 (tier 4/1, 5/2, 5/3, Llama-3
+  70B/8B), không giấu 0,696 / 0,663 / 0,664 / 0,597, random ≈ 0,50. Ngưỡng α không chuyển được: gsm8k có lợi nhất từ Strong nhưng
+  chỉ khoảng 1% câu được gửi Strong. Cổng toán đạt recall 0,967 / 0,850 / 0,945 trên gsm8k / mathqa / asdiv khi chưa gặp.
+- **Vấn đề còn lại.** Kết quả của SW chỉ đúng cho loại câu có trong train. Phép gộp chốt ban đầu bị lệch thang `P` và đã phải sửa
+  sau khi xem số (chi tiết trong log riêng).
+- **Chi tiết.** [`log/sw_ranking.md`](log/sw_ranking.md), [`log/math_gate.md`](log/math_gate.md).
+
+### 2026-12-29 — Tinh chỉnh SW Ranking trên val: `P` hết phẳng, APGR tăng ở các cặp tier
+
+- **Vấn đề của bước trước.** SW dùng tham số bài báo cho `P` gần hằng số (vấn đề B) và chưa có cách chọn siêu tham số
+  trên val qua CLI.
+- **Cách giải quyết.** Thêm lệnh `sweep` ([ADR 0009](../decisions/0009-sweep-on-val.md)); quét 49 điểm `gamma` × `top_k`
+  với bge-small trên 3.248 câu val; đo điểm thắng (`gamma = 1e4`, `top_k = 100`) một lần trên test. Mốc so sánh chỉ còn
+  random, sau này là MF ([ADR 0010](../decisions/0010-drop-logreg-baseline.md)).
+- **Kết quả.** Test 3.134 câu, APGR 0,696 / 0,663 / 0,664 / 0,597 (tier 4/1, 5/2, 5/3, Llama-3 70B/8B), mặc định 0,671 /
+  0,637 / 0,625 / 0,579, random ≈ 0,50. Ba cặp tier tăng có ý nghĩa (+0,025 đến +0,038). Khoảng α 20–80% rộng gấp ~22 lần.
+- **Vấn đề còn lại.** Cặp model thật Llama-3 chưa chắc tăng (+0,018, CI chứa 0). Xếp hạng trong từng bộ vẫn yếu
+  (vấn đề I). Tham số chỉ đúng cho bge-small.
+- **Chi tiết.** [`log/sw_ranking.md`](log/sw_ranking.md), [`log/khung.md`](log/khung.md).
 
 ### 2026-12-13 — Router API + giao diện Streamlit (bản tối thiểu)
 
@@ -164,6 +189,11 @@ gpt-4 / Mixtral, Arena/judge); dữ liệu và thư mục `experiments/` của c
 
 | Ngày | Thí nghiệm | Router | Dữ liệu fit | Benchmark | APGR | CPT(50%) | CPT(80%) | Bài báo (APGR) | Nhận xét | Log riêng |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-29 | sw_ranking_tuned_small_lobo_* (10 lần, `--set data.holdout_groups=[<bộ>]`), gộp ngoài CLI | sw_ranking, bge-small, `gamma = 1e4`, `top_k = 100` | EmbedLLM train trừ bộ bị giấu | EmbedLLM test, all 3.134 câu, mỗi câu chấm khi bộ của nó bị giấu; tier 5 / tier 2 | 0,535 [0,518, 0,550] (random 0,499) | 44,7% (random 50,2%) | 74,4% (random 80,1%) | — | Không giấu: 0,663. Tier 4/1: 0,549; tier 5/3: 0,525; Llama-3 70B/8B: 0,503 (≈ random) | [sw_ranking, 2026-12-29](log/sw_ranking.md) |
+| 2026-12-29 | sw_ranking_tuned_small | sw_ranking, bge-small, `gamma = 1e4`, `top_k = 100` (chọn trên val) | EmbedLLM train: 28.502 câu, 710.176 dòng trận, 5 tier | EmbedLLM test, all 3.134 câu (loại 297); tier 5 / tier 2 | 0,663 (random 0,499 ± 0,004) | 30,5% (random 50,2%) | 55,5% (random 80,1%) | — | Hơn mặc định +0,026 [+0,017, +0,035]. Tier 4/1: 0,696 (mặc định 0,671); tier 5/3: 0,664 (0,625) | [sw_ranking, 2026-12-29](log/sw_ranking.md) |
+| 2026-12-29 | sw_ranking_tuned_small | như trên | như trên | EmbedLLM test, all 3.134 câu; Llama-3-70B-I / 8B-I | 0,597 (random 0,499 ± 0,010) | 40,4% (random 49,7%) | 65,2% (random 79,7%) | — | So với mặc định (0,579) chưa chắc: +0,018 [−0,008, +0,046]; CPT(50%) xấu đi | [sw_ranking, 2026-12-29](log/sw_ranking.md) |
+| 2026-12-29 | sw_ranking_sweep_small (lệnh `sweep`, 49 điểm `gamma` × `top_k`) | sw_ranking, bge-small, `gamma = 1e4`, `top_k = 100` | EmbedLLM train, 5 tier | EmbedLLM **val** (không phải test), all 3.248 câu (loại 280); tier 5 / tier 2 | 0,680 (random 0,500; mặc định 0,651) | 29,6% (random 49,9%; mặc định 31,7%) | 52,7% (random 79,7%; mặc định 55,6%) | — | Chọn siêu tham số, chưa chấm trên test. Tier 4/1: 0,705 (mặc định 0,666); tier 5/3: 0,673 (0,643); Llama-3 70B/8B giảm: 0,615 (0,626) | [sw_ranking, 2026-12-29](log/sw_ranking.md) |
+| 2026-12-22 | sw_ranking_full_small, chạy lại trên máy mới (`--set embedder.params.model=BAAI/bge-small-en-v1.5 --set embedder.params.dim=384`) | sw_ranking, bge-small (CPU fp32), mặc định | EmbedLLM train: 28.502 câu, 710.176 dòng trận, 5 tier | EmbedLLM test, all 3.134 câu (loại 297); tier 5 / tier 2 | 0,637 (random 0,499; logreg 0,648) | 32,9% (random 50,2%; logreg 32,7%) | 59,9% (random 80,1%; logreg 58,6%) | — | Tái hiện được 2026-12-13, không đổi kết luận. Tier 4/1: 0,671 (logreg 0,683); tier 5/3: 0,625 (0,637); Llama-3 70B/8B: 0,579 (0,592) | [sw_ranking, 2026-12-22](log/sw_ranking.md) |
 | 2026-12-13 | sw_ranking_full_small (`--set embedder.params.model=BAAI/bge-small-en-v1.5 --set embedder.params.dim=384`) | sw_ranking, bge-small, mặc định | EmbedLLM train: 28.502 câu, 710.176 dòng trận, 5 tier | EmbedLLM test, all 3.134 câu (loại 297); tier 5 / tier 2 | 0,637 (random 0,499 ± 0,004; logreg 0,648) | 32,9% (random 50,2%; logreg 32,6%) | 59,9% (random 80,1%; logreg 58,6%) | — | Hơn random; kém logreg có ý nghĩa: −0,011 [−0,016, −0,006]. Tier 4/1: 0,671 (logreg 0,683); tier 5/3: 0,625 (0,637) | [sw_ranking, 2026-12-13](log/sw_ranking.md) |
 | 2026-12-13 | sw_ranking_full_small (như trên) | sw_ranking, bge-small, mặc định | như trên | EmbedLLM test, all 3.134 câu; Llama-3-70B-I / 8B-I | 0,579 (random 0,499 ± 0,010; logreg 0,592) | 38,3% (random 49,7%; logreg 36,2%) | 68,8% (random 79,7%; logreg 67,0%) | — | Cặp tier kề nhau hơn random rõ (smoke chưa thấy); kém logreg −0,013 [−0,026, −0,001] | [sw_ranking, 2026-12-13](log/sw_ranking.md) |
 | 2026-12-13 | sw_ranking_full_small (như trên) | sw_ranking, bge-small, mặc định | như trên | EmbedLLM test, mmlu 1.240 câu; Llama-3-70B-I / 8B-I | 0,499 (random 0,505 ± 0,012; logreg 0,533) | 48,8% (random 48,7%; logreg 41,7%) | 77,0% (random 79,4%; logreg 78,0%) | — | Trong MMLU SW không hơn random; logreg hơn | [sw_ranking, 2026-12-13](log/sw_ranking.md) |
@@ -193,22 +223,23 @@ Khung 3 vai trò (từ 2026-12-10):
 
 - **A. Định dạng EmbedLLM**: đã tải đủ và chạy `info` ngày 2026-12-10 (5 tier, bảng ở
   [`log/khung.md`](log/khung.md)); đã sửa nhãn trùng và bộ nhớ. Còn đo RAM lúc embed bge-m3 trên ~35k câu.
-- **E. Test cùng phân phối với train.** Thêm hai kiểm tra phụ (ADR 0007): giấu cả một bộ, giấu model khỏi
-  bước chia tier. Benchmark ngoài (LLMRouterBench, tập tự gán nhãn) vẫn chưa có.
-- **B. `P` phẳng (vấn đề 1 cũ) vẫn còn** trên toàn bộ dữ liệu (2026-12-13: α cho 20/50/80% Strong 0,6005 /
-  0,5978 / 0,5950; logreg trải rộng gấp ~10 lần): quét `gamma`, `top_k`, `tie_policy` trên val.
+- **E. Test cùng phân phối với train.** Thêm hai kiểm tra phụ (ADR 0007): giấu cả một bộ (xong
+  2026-12-29: APGR gộp 0,50–0,55 so với 0,60–0,70), giấu model khỏi bước chia tier (chưa chạy). Benchmark ngoài (LLMRouterBench, tập tự gán nhãn) vẫn chưa có.
+- **B. ~~`P` phẳng (vấn đề 1 cũ)~~**: giải ngày 2026-12-29 với bge-small bằng `gamma = 1e4`, `top_k = 100` (α cho
+  20/50/80% Strong từ 0,6005 / 0,5978 / 0,5950 thành 0,6472 / 0,5953 / 0,5246). Phải quét lại khi đổi embedder.
 - **C. Ngưỡng nhiễm chéo 0,95 (vấn đề 5 cũ)**: toàn bộ dữ liệu với bge-small loại 297 / 3.431 câu test (8,7%)
   và 280 câu val (smoke: 2,5%). Chưa xem câu bị loại thuộc bộ nào, có phải bản sao gần thật hay không.
 - **D. Số tier** 3/5/7/10 chưa chọn (câu hỏi mở của thiết kế).
-- **F. SW kém logreg có ý nghĩa** (2026-12-13): −0,011 đến −0,013 APGR ở cả 4 cặp, CI 95% không chứa 0. Cổng
-  G1 chưa qua.
+- **F. SW kém logreg có ý nghĩa** (2026-12-13): −0,011 đến −0,013 APGR ở cả 4 cặp, CI 95% không chứa 0. Đây là
+  số của SW mặc định. Từ 2026-12-29 `logreg` không còn là mốc (ADR 0010); chưa so lại với SW đã tinh chỉnh.
 - **G. ~~Cặp tier kề nhau ≈ random~~** (smoke): trên toàn bộ dữ liệu SW 0,579 so với random 0,499 ± 0,010 ở
   Llama-3 70B / 8B; đã giải, do mẫu nhỏ.
-- **H. Nhãn cổng toán theo bộ gốc** (gsm8k/mathqa/asdiv): precision 0,955 có thể chỉ là nhận dạng định dạng
-  bộ; cần kiểm bằng lobo và câu toán ngoài EmbedLLM.
+- **H. Nhãn cổng toán theo bộ gốc** (gsm8k/mathqa/asdiv): giấu bộ (2026-12-29) cho recall 0,967 / 0,850 / 0,945, nên
+  cổng không chỉ nhận dạng định dạng bộ. Còn thiếu câu toán ngoài EmbedLLM và câu tiếng Việt.
 - **I. Router chủ yếu nhận ra bộ** (2026-12-13, ngoài CLI): 54–67% phương sai `P` của SW nằm giữa các bộ; một
   điểm số chỉ bằng mức lợi trung bình của bộ cho APGR cao hơn SW ở cả 4 cặp. Cần mốc "trung bình theo bộ"
-  học trên train, và báo APGR trong từng bộ như số chính.
+  học trên train, và báo APGR trong từng bộ như số chính. **Giấu bộ (2026-12-29) xác nhận**: gặp bộ mới, SW mất khoảng
+  75–85% phần APGR vượt random ở các cặp tier, còn cặp Llama-3 ≈ random; α cũng không chuyển sang bộ mới.
 - **J. APGR theo bộ vô nghĩa khi Strong ≈ Small** (asdiv, social_iqa, gpqa của Llama: |gap| ≤ 0,03; APGR
   0,05–0,80, CI bootstrap ±1–3). Cần quy ước bỏ hoặc gắn cờ theo ngưỡng gap (sửa `evaluation/` → ADR).
 

@@ -17,8 +17,9 @@ Trước khi sửa, ghi ADR trong `docs/decisions/` và nói rõ số liệu nà
   Mỗi mức tìm ngưỡng α thoả ràng buộc chi phí; khi nhiều câu cùng điểm, tách hoà theo thứ tự ổn định.
 - CPT(x%) = tỉ lệ gọi model mạnh nhỏ nhất để PGR ≥ x%.
 - Random router: báo trung bình và khoảng tin cậy 95% trên ít nhất 20 seed.
-- Mốc bắt buộc của router: `random` (cùng test, cùng seed) và `logreg`.
-- α = phân vị trên tập tham chiếu (val) qua `calibrate`; không chọn siêu tham số trên test.
+- Mốc bắt buộc của router: `random` (cùng test, cùng seed); so SW với `matrix_factorization` khi có (ADR 0010).
+- α = phân vị trên tập tham chiếu (val) qua `calibrate`; siêu tham số chọn trên val bằng `sweep`
+  (ADR 0009), không chọn trên test.
 - Cổng toán: precision, recall, F1, tỉ lệ gửi Math trên test (`evaluation/gate_metrics.py`), τ chọn trên val
   theo precision mục tiêu; mốc `keyword`.
 - Chi phí quy đổi theo giá token người dùng nhập cho từng model (`llm/cost.mixed_cost_usd`), không hard-code.

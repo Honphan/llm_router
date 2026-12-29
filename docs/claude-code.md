@@ -40,7 +40,8 @@ Subagents: `code-reviewer` (rà diff theo bất biến), `experiment-analyst` (�
 | PostToolUse Edit/Write | `format_python.py` | `ruff format` + `ruff check --fix` file .py vừa sửa; lỗi còn lại trả cho Claude |
 | Stop | `stop_checks.py` | nếu .py đổi: ruff + `pytest -m "not slow and not network"`; đỏ thì Claude phải sửa tiếp. Nếu file chưa commit trong `src/`, `configs/`, `tests/` mới hơn mọi file log (`docs/experiments/LOG.md`, `docs/experiments/log/*.md`): chặn một lần, nhắc Claude ghi log |
 
-Hooks viết bằng Python thư viện chuẩn, chạy bằng `python3` hệ thống, tự dùng `ruff`/`python` trong
+Hooks viết bằng Python thư viện chuẩn, chạy bằng `python -X utf8` trong PATH (Windows: `python3`
+chỉ là shortcut của Microsoft Store, và mặc định cp1252 không in được tiếng Việt), tự dùng `ruff`/`python` trong
 `.venv` nếu có. Trên Windows dùng WSL2. Tắt tạm mọi hook một lần chạy:
 `claude --settings '{"disableAllHooks": true}'`.
 

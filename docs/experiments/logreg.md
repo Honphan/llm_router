@@ -1,7 +1,7 @@
 # Logistic regression theo tier (`logreg`)
 
-Mốc bắt buộc của thiết kế 3 vai trò: "logistic regression trên embedding dự đoán nhãn khó". SW Ranking
-(và MF sau này) phải thắng mốc này trên val để qua cổng giai đoạn 1. Code: `src/llmrouter/routers/logreg/`.
+Router tuyến tính trên embedding. Từng là mốc bắt buộc của cổng giai đoạn 1; từ 2026-12-29 là router tuỳ chọn,
+không phải chạy kèm ([ADR 0010](../decisions/0010-drop-logreg-baseline.md)). Code: `src/llmrouter/routers/logreg/`.
 
 ## Trực giác
 

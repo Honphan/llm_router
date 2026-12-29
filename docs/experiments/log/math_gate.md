@@ -7,11 +7,92 @@ Nhật ký riêng của cổng toán (`gate/`). Giải thích: [`../math_gate.md
 
 | Ngày | Biến thể | Thí nghiệm | Precision / recall (test) | Kết luận ngắn |
 | --- | --- | --- | --- | --- |
+| 2026-12-29 | giấu bộ (LOBO): gsm8k, mathqa, asdiv | `gate_full_small_lobo_<bộ>` | recall trên bộ giấu 0,967 / 0,850 / 0,945 (keyword 0,862 / 0,467 / 0,759) | nhận được bộ toán chưa gặp; mathqa bỏ sót khoảng 15% |
+| 2026-12-22 | chạy lại trên máy mới (CPU fp32), không đổi gì | `gate_full_small` | 0,953 / 0,979 (keyword 0,627 / 0,653) | tái hiện được 2026-12-13, cùng TP / FP / FN |
 | 2026-12-13 | đầy đủ EmbedLLM, bge-small | `gate_full_small` | 0,953 / 0,979 (keyword 0,627 / 0,653) | đạt precision mục tiêu trên test; nhãn theo bộ, cần lobo |
 | 2026-12-12 | smoke: EmbedLLM mẫu 2.000 câu, bge-small | `gate_smoke` | 0,955 / 0,955 (keyword 0,591 / 0,591) | đạt precision mục tiêu, hơn keyword rõ; 44 câu toán, chưa chắc |
 | 2026-12-10 | cài đặt đầu tiên: `logreg` + mốc `keyword` | chưa chạy dữ liệu thật | — | τ theo precision trên val; có test |
 
 ## Nhật ký
+
+### 2026-12-29 — Giấu bộ (LOBO): cổng toán nhận được bộ toán chưa gặp
+
+#### Mục tiêu / vấn đề cần giải
+
+Vấn đề H: nhãn toán lấy theo bộ gốc nên cổng có thể chỉ nhận định dạng của gsm8k, mathqa, asdiv. Giấu từng bộ rồi đo recall
+trên bộ đó. Mốc chốt trước: recall dưới 0,8 thì coi là chưa tổng quát.
+
+#### Thay đổi
+
+Không đổi code hay config.
+
+#### Quy trình chạy
+
+```bash
+S="--set embedder.params.model=BAAI/bge-small-en-v1.5 --set embedder.params.dim=384"
+for g in gsm8k mathqa asdiv; do for step in gate-fit gate-evaluate; do
+  python -m llmrouter $step --config configs/experiments/gate_embedllm.yaml $S --set "data.holdout_groups=[$g]" --set name=gate_full_small_lobo_$g
+done; done
+```
+
+Chạy chung đợt với [sw_ranking, 2026-12-29](sw_ranking.md); 0 USD.
+
+#### Sự cố
+
+Không có.
+
+#### Kết quả
+
+Recall trên bộ bị giấu **tính ngoài CLI** (mọi câu của bộ, đã lọc nhiễm chéo); precision từ `eval/gate/summary.json`, trên test gồm
+cả bộ giấu và 10% câu của các bộ khác:
+
+| Bộ bị giấu (số câu) | τ | Recall trên bộ giấu | Recall của `keyword` | Recall trên câu test gốc: giấu / không giấu | Precision (`keyword`) | FP |
+| --- | --- | --- | --- | --- | --- | --- |
+| gsm8k (1.319) | 0,666 | 0,967 | 0,862 | 0,991 / 0,991 | 0,984 (0,856) | 28 |
+| mathqa (2.972) | 0,610 | 0,850 | 0,467 | 0,871 / 0,986 | 0,990 (0,875) | 29 |
+| asdiv (2.303) | 0,754 | 0,945 | 0,759 | 0,923 / 1,000 | 0,990 (0,892) | 27 |
+
+#### Nhận xét
+
+Cả ba bộ đều trên mốc 0,8 và hơn `keyword`. Cổng không chỉ học định dạng của từng bộ. mathqa giảm nhiều nhất: khoảng 15% câu
+của bộ này bị bỏ sót khi chưa gặp. Precision ở đây cao hơn lần chạy thường (0,953) vì test có nhiều câu toán hơn; số FP hầu như
+không đổi (27–29 so với 30), nên không phải cổng tốt lên.
+
+#### Hạn chế và việc tiếp theo
+
+- Khi giấu một bộ, train vẫn còn hai bộ toán đố khác và các câu toán MMLU, nên đây là phép thử khá nhẹ.
+- Chưa có câu toán ngoài EmbedLLM và câu tiếng Việt.
+
+### 2026-12-22 — Chạy lại bản đầy đủ trên máy mới (tái hiện 2026-12-13)
+
+#### Mục tiêu / vấn đề cần giải
+
+Kiểm tra cổng toán có tái hiện được trên máy mới không. Không tuning.
+
+#### Thay đổi
+
+Không đổi code hay config; embed bằng CPU fp32 thay vì GPU fp16.
+
+#### Quy trình chạy
+
+Chung với [sw_ranking, 2026-12-22](sw_ranking.md).
+
+#### Sự cố
+
+Không có.
+
+#### Kết quả
+
+Test 2.935 câu (loại 291), 626 câu toán. `logreg`: precision 0,953, recall 0,979, F1 0,966, TP / FP / FN 613 / 30 / 13.
+`keyword`: 0,627 / 0,653 / 0,640, 409 / 243 / 217. Tất cả trùng máy cũ, trừ τ = 0,632 (máy cũ 0,629).
+
+#### Nhận xét
+
+τ lệch 0,003 nhưng số đếm TP / FP / FN trên test không đổi.
+
+#### Hạn chế và việc tiếp theo
+
+Giữ như mục 2026-12-13.
 
 ### 2026-12-13 — Chạy đầy đủ EmbedLLM với bge-small
 

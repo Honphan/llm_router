@@ -1,0 +1,13 @@
+# SW Ranking with bge-small and the gamma / top_k that won the val sweep of 2026-12-29
+# (sw_ranking_embedllm_small_sweep.yaml, docs/experiments/log/sw_ranking.md).
+# Chosen for bge-small only: sweep again before using another embedder.
+include:
+  - sw_ranking_embedllm.yaml
+  - ../embeddings/bge_small.yaml
+
+name: sw_ranking_tuned_small
+
+router:
+  params:
+    gamma: 1.0e+4
+    top_k: 100

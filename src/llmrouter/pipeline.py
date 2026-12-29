@@ -18,6 +18,7 @@ Router steps: ``fit`` (train battles), ``calibrate`` (tier scores of the val que
 reference set for alpha), ``evaluate`` (each configured pair on the test questions, overall and
 per source benchmark, with the random baseline). Gate steps: ``gate_fit`` (train, tau on val)
 and ``gate_evaluate`` (test, with the keyword baseline). ``route`` applies a serving config.
+``sweep`` fits a grid of router parameters and scores each on val, never on test (ADR 0009).
 
 Everything here is router-agnostic: it only talks to routers and gates through their base
 interfaces, and every path, model name and hyper-parameter comes from the config.
@@ -48,6 +49,7 @@ from llmrouter.data.io import load_correctness
 from llmrouter.data.prepare import convert_all
 from llmrouter.data.split import DEFAULT_FRACTIONS, sample_prompt_ids, split_prompt_ids
 from llmrouter.embeddings import CachingEmbedder, Embedder
+from llmrouter.evaluation import metrics as metrics_mod
 from llmrouter.evaluation import runner
 from llmrouter.evaluation.benchmarks import (
     benchmark_group,
@@ -57,6 +59,7 @@ from llmrouter.evaluation.benchmarks import (
 )
 from llmrouter.evaluation.calibrate import calibrate as calibrate_thresholds
 from llmrouter.evaluation.gate_metrics import gate_metrics
+from llmrouter.evaluation.sweep import expand_grid, select_best
 from llmrouter.gate.base import MathGate, threshold_for_precision
 from llmrouter.registry import EMBEDDERS, GATES, ROUTERS
 from llmrouter.routers.base import Router, unique_prompts
@@ -70,6 +73,7 @@ _REFERENCE_FILE = "reference_scores.npz"
 _THRESHOLDS_FILE = "thresholds.json"
 _TIERS_FILE = "tiers.json"
 _GATE_THRESHOLD_FILE = "gate_threshold.json"
+_SWEEP_FILE = "sweep.json"
 _RESOLVED_FILE = "config.resolved.json"
 
 
@@ -524,6 +528,99 @@ def evaluate(config: Config) -> dict[str, Any]:
         "pairs": results,
         "skipped_pairs": skipped,
     }
+
+
+def sweep(config: Config) -> dict[str, Any]:
+    """Fit every point of ``sweep.grid`` (router params) on train and score it on val.
+
+    The winner has the highest APGR averaged over the eval pairs. Test questions are never
+    scored; nothing but ``sweep.json`` and the resolved config is written.
+    """
+    points = expand_grid(cfg.get(config, "sweep.grid"))
+    out_dir = experiment_dir(config)
+    cfg.save_resolved(config, out_dir / _RESOLVED_FILE)
+    data = prepare_data(config)
+    battles = train_battles(config, data)
+    seed = int(cfg.get(config, "seed", 0))
+    base_params = cfg.get(config, "router.params", None) or {}
+    embedder = primed_embedder(config, data)
+    train_embeddings = embedder.embed(unique_prompts(battles))
+
+    def fitted(point: dict[str, Any]) -> Router:
+        router = ROUTERS.create(
+            cfg.get(config, "router.name"), seed=seed, **{**base_params, **point}
+        )
+        router.fit(
+            battles,
+            train_embeddings if router.uses_embeddings else None,
+            embedder if router.uses_embeddings else None,
+        )
+        return router
+
+    val_rows = data.rows("val")
+    questions = val_rows.drop_duplicates("prompt_id")
+    clean = _clean_mask(embedder, config, data, questions["prompt"].tolist())
+    clean_ids = set(questions.loc[clean, "prompt_id"])
+    prompts = sorted(set(questions.loc[clean, "prompt"]))
+    row_of = {p: i for i, p in enumerate(prompts)}
+
+    router = fitted(points[0])
+    pairs, skipped = _resolve_pairs(config, data, router)
+    n_random = int(cfg.get(config, "eval.random_seeds", 20))
+    benches: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, int, int]] = {}
+    baseline: dict[str, Any] = {}
+    for pair, _, _ in pairs:
+        bench, strong, weak = pair_benchmark(
+            val_rows, pair["strong"], pair["weak"], data.tiers, clean_ids, data.model_tiers
+        )
+        s, w = bench["strong_score"].to_numpy(float), bench["weak_score"].to_numpy(float)
+        try:
+            random = metrics_mod.random_baseline(s, w, n_random, seed)
+        except ValueError as err:  # both sides equally good on val: APGR is undefined
+            log.warning("sweep pair %s skipped: %s", pair["name"], err)
+            skipped[pair["name"]] = str(err)
+            continue
+        rows = np.fromiter((row_of[p] for p in bench["prompt"]), np.int64, len(bench))
+        benches[pair["name"]] = (rows, s, w, strong.tier, weak.tier)
+        baseline[pair["name"]] = {"n_questions": len(bench), **random}
+    if not benches:
+        raise ValueError("no eval pair can be scored on val")
+
+    results: list[dict[str, Any]] = []
+    for i, point in enumerate(points):
+        if i:
+            router = fitted(point)
+        scores = router.tier_scores(prompts)
+        by_pair: dict[str, Any] = {}
+        for name, (rows, s, w, strong_tier, weak_tier) in benches.items():
+            p = Router.check_probabilities(
+                Router.pair_probability(scores[rows], strong_tier, weak_tier), len(rows)
+            )
+            low, high = np.quantile(p, [0.2, 0.8])
+            by_pair[name] = {
+                "apgr": metrics_mod.apgr(p, s, w),
+                "cpt_50": metrics_mod.cpt(p, s, w, 0.5),
+                "cpt_80": metrics_mod.cpt(p, s, w, 0.8),
+                # Width of the alpha range that moves the Strong share from 80% to 20%.
+                "alpha_range_20_80": float(high - low),
+            }
+        mean_apgr = float(np.mean([r["apgr"] for r in by_pair.values()]))
+        log.info("sweep %d/%d %s: mean APGR %.4f", i + 1, len(points), point, mean_apgr)
+        results.append({"params": point, "mean_apgr": mean_apgr, "pairs": by_pair})
+    payload = {
+        "experiment": config["name"],
+        "router": router.registry_name,
+        "split": "val",
+        "n_questions": len(clean_ids),
+        "n_contaminated_removed": int((~clean).sum()),
+        "seed": seed,
+        "random": baseline,
+        "skipped_pairs": skipped,
+        "best": results[select_best(results)],
+        "results": results,
+    }
+    _write_json(out_dir / _SWEEP_FILE, payload)
+    return payload
 
 
 def _gate_questions(config: Config, data: PreparedData, split: str) -> tuple[list[str], np.ndarray]:

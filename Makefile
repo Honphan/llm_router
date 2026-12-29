@@ -16,14 +16,14 @@ test:
 lint:
 	ruff check --fix . && ruff format .
 
-# Full router cycle for one experiment: make run EXP=logreg_embedllm
+# Full router cycle for one experiment: make run EXP=sw_ranking_embedllm
 run:
 	$(PYTHON) -m llmrouter fit --config configs/experiments/$(EXP).yaml
 	$(PYTHON) -m llmrouter calibrate --config configs/experiments/$(EXP).yaml
 	$(PYTHON) -m llmrouter evaluate --config configs/experiments/$(EXP).yaml
 
 smoke:
-	for exp in random sw_ranking logreg; do \
+	for exp in random sw_ranking; do \
 	  cfg=configs/experiments/$${exp}_embedllm.yaml; \
 	  $(PYTHON) -m llmrouter fit --config $$cfg $(SMOKE_SET) --set name=$${exp}_smoke && \
 	  $(PYTHON) -m llmrouter calibrate --config $$cfg $(SMOKE_SET) --set name=$${exp}_smoke && \

@@ -20,8 +20,8 @@ allowed-tools: Bash(python -m llmrouter *) Bash(make smoke) Bash(make test)
    nào trong `experiments/`.
 6. Ghi log theo `.claude/rules/configs-experiments.md`:
    - thêm một mục có ngày vào `docs/experiments/log/<router>.md` (cổng: `log/math_gate.md`) theo khuôn ở
-     đầu `log/sw_ranking.md` (mục tiêu, thay đổi, lệnh đã chạy kể cả `--set`, sự cố, kết quả kèm random và
-     logreg, nhận xét, hạn chế); lần chạy hỏng cũng ghi;
+     đầu `log/sw_ranking.md` (mục tiêu, thay đổi, lệnh đã chạy kể cả `--set`, sự cố, kết quả kèm
+     random, nhận xét, hạn chế); lần chạy hỏng cũng ghi;
    - thêm một dòng vào "Bảng kết quả tổng hợp" của `docs/experiments/LOG.md`;
    - nếu kết quả làm đổi kết luận so với bước trước, thêm một mục vào "Dòng thời gian" của `LOG.md`.
-7. Báo lại ngắn gọn: cặp, bộ, APGR, CPT(50%), CPT(80%), so với random và logreg; một câu nhận định.
+7. Báo lại ngắn gọn: cặp, bộ, APGR, CPT(50%), CPT(80%), so với random; một câu nhận định.

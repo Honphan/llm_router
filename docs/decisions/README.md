@@ -12,3 +12,5 @@ Một file một quyết định, đánh số tăng dần. Tạo bằng `/log-de
 | [0006](0006-three-roles-tier-router.md) | Router 3 vai trò theo tier (cặp tier lúc chạy), dữ liệu EmbedLLM, cổng toán | chấp nhận |
 | [0007](0007-embedllm-eval-protocols.md) | Đánh giá trên EmbedLLM: chia theo nhóm câu, giấu bộ (LOBO), giấu model (LOMO) | chấp nhận |
 | [0008](0008-router-api-and-ui.md) | Router API FastAPI + SQLite và UI Streamlit (bản tối thiểu), key mã hoá Fernet | chấp nhận |
+| [0009](0009-sweep-on-val.md) | Lệnh `sweep`: chọn siêu tham số của router trên val | chấp nhận |
+| [0010](0010-drop-logreg-baseline.md) | Mốc bắt buộc của router chỉ còn `random`; so tiếp với Matrix Factorization | chấp nhận |

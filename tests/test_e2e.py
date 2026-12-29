@@ -14,6 +14,8 @@ import pytest
 import yaml
 
 from llmrouter.cli import main
+from llmrouter.config import load_config
+from llmrouter.pipeline import prepare_data
 from synthetic import make_correctness, to_embedllm_raw
 
 REPO = Path(__file__).resolve().parents[1]
@@ -213,6 +215,36 @@ def test_full_cycle(workspace: Path, capsys: pytest.CaptureFixture[str]) -> None
     report = _run(capsys, "report", *_config(workspace, "sw"))
     assert {row["benchmark"] for row in report["router"]} >= {"all", "gsm8k"}
     assert report["gate"] is None
+
+
+def test_sweep_scores_val_only(workspace: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    _run(capsys, "prepare-data", *_config(workspace, "sw"))
+    grid = "sweep.grid={gamma: [10.0, 1.0e+4], top_k: [null, 20]}"
+    args = [*_config(workspace, "sw"), "--set", "name=sw_sweep", "--set", grid]
+    result = _run(capsys, "sweep", *args)
+    assert [r["params"] for r in result["results"]] == [
+        {"gamma": 10.0, "top_k": None},
+        {"gamma": 10.0, "top_k": 20},
+        {"gamma": 10000.0, "top_k": None},
+        {"gamma": 10000.0, "top_k": 20},
+    ]
+    assert result["best"]["mean_apgr"] == max(r["mean_apgr"] for r in result["results"])
+    assert result["split"] == "val" and set(result["random"]) == {"t5_t2", "models"}
+    out_dir = workspace / "experiments" / "sw_sweep"
+    assert json.loads((out_dir / "sweep.json").read_text(encoding="utf-8")) == result
+    assert not (out_dir / "router").exists() and not (out_dir / "eval").exists()
+
+    # Flipping every test label must not change anything; flipping val labels must.
+    config = load_config(workspace / "sw.yaml")
+    table = prepare_data(config).table
+    for split, unchanged in (("test", True), ("val", False)):
+        flipped = table.assign(
+            correct=table["correct"].where(table["split"] != split, 1.0 - table["correct"])
+        )
+        path = workspace / "processed" / f"flipped_{split}.parquet"
+        flipped.drop(columns="split").to_parquet(path, index=False)
+        other = _run(capsys, "sweep", *args, "--set", f"data.correctness_path={path.as_posix()}")
+        assert (other["results"] == result["results"]) is unchanged
 
 
 def test_errors_return_exit_code_1(workspace: Path) -> None:

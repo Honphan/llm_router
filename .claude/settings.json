@@ -50,8 +50,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3",
-            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/session_context.py"],
+            "command": "python",
+            "args": ["-X", "utf8", "${CLAUDE_PROJECT_DIR}/.claude/hooks/session_context.py"],
             "timeout": 15
           }
         ]
@@ -63,8 +63,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3",
-            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/protect_paths.py"],
+            "command": "python",
+            "args": ["-X", "utf8", "${CLAUDE_PROJECT_DIR}/.claude/hooks/protect_paths.py"],
             "timeout": 10
           }
         ]
@@ -74,8 +74,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3",
-            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_bash.py"],
+            "command": "python",
+            "args": ["-X", "utf8", "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_bash.py"],
             "timeout": 10
           }
         ]
@@ -87,8 +87,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3",
-            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/format_python.py"],
+            "command": "python",
+            "args": ["-X", "utf8", "${CLAUDE_PROJECT_DIR}/.claude/hooks/format_python.py"],
             "timeout": 60,
             "statusMessage": "ruff format + check"
           }
@@ -100,8 +100,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3",
-            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/stop_checks.py"],
+            "command": "python",
+            "args": ["-X", "utf8", "${CLAUDE_PROJECT_DIR}/.claude/hooks/stop_checks.py"],
             "timeout": 300,
             "statusMessage": "ruff + pytest nhanh trước khi kết thúc lượt"
           }

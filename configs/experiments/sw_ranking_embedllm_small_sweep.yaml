@@ -1,0 +1,14 @@
+# gamma x top_k grid for SW Ranking with bge-small, scored on val only (ADR 0009).
+#   python -m llmrouter sweep --config configs/experiments/sw_ranking_embedllm_small_sweep.yaml
+include:
+  - sw_ranking_embedllm.yaml
+  - ../embeddings/bge_small.yaml
+
+name: sw_ranking_sweep_small
+
+sweep:
+  # Names from router.params. The paper's setting comes first: it wins ties.
+  # Write exponents as 1.0e+8 (YAML reads 1e8 as a string); gamma >= 2e19 overflows float32.
+  grid:
+    gamma: [10.0, 1.0e+2, 1.0e+4, 1.0e+6, 1.0e+8, 1.0e+12, 1.0e+16]
+    top_k: [null, 5000, 1000, 300, 100, 50, 20]
