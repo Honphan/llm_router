@@ -9,6 +9,12 @@ Quyết định có phương án bị loại ghi thành ADR ở `docs/decisions/
 
 | Ngày | Thay đổi | ADR | Ảnh hưởng tới số liệu cũ |
 | --- | --- | --- | --- |
+| 2026-12-30 | app chuyển sang router và cổng toán bge-m3 (`configs/serving/app.yaml`) | không | không |
+| 2026-12-30 | so `tie_policy` half và drop trên val với SW, bge-m3: giữ `half` | không | không |
+| 2026-12-30 | chọn số tier trên val (3, 5, 7, 10) với SW, bge-m3: giữ 5 | 0011 | không |
+| 2026-12-30 | chạy app với 3 model thật trên máy cá nhân (Ollama, CPU): `qwen2-math:7b`, `gemma:2b`, `llama3:8b` | không | không |
+| 2026-12-30 | thay khung báo cáo LaTeX bằng bản mới, bỏ `export_results.py` và `progress-report/`; test xuất số liệu bỏ qua khi không có script; app dùng `sw_ranking_tuned_small`, tăng thời gian chờ | không | không |
+| 2026-12-30 | dựng lại báo cáo LaTeX theo khung 3 vai trò (`report/`, `progress-report/`), `export_results.py` đọc cấu trúc `eval/<cặp>/<bộ>/`; build bằng `latexmk` | không | không; chỉ đọc `experiments/` |
 | 2026-12-29 | mốc bắt buộc của router chỉ còn `random`, sau này so với MF | 0010 | không; số `logreg` cũ giữ nguyên |
 | 2026-12-29 | lệnh `sweep`: quét lưới `router.params`, chấm trên val (`evaluation/sweep.py`, `pipeline.sweep`); bỏ qua test xuất báo cáo khi `report/` trống | 0009 | không; `fit`, `calibrate`, `evaluate` giữ nguyên |
 | 2026-12-13 | Router API (FastAPI) + SQLite + UI Streamlit bản tối thiểu (`api/`, `store/`, `library/`, `ui/`, `llm/client.py`); `fakes.py` cho test | 0008 | không; chỉ đọc `experiments/` |
@@ -22,6 +28,253 @@ Quyết định có phương án bị loại ghi thành ADR ở `docs/decisions/
 | 2026-11-11 | khung cơ bản chạy end-to-end offline với router `random`; APGR hình thang | 0003, 0004 | chưa có số liệu trước đó |
 
 ## Nhật ký
+
+### 2026-12-30 — App chuyển sang bge-m3
+
+- **Mục tiêu.** Với bge-small, thanh trượt 25% gần như không gửi câu tiếng Việt nào lên Strong và cổng toán chỉ nhận 26% câu toán tiếng Việt
+  ([`sw_ranking.md`](sw_ranking.md), mục VMLU).
+- **Thay đổi.** `configs/serving/app.yaml`: `router_experiment` → `experiments/sw_ranking_tuned_m3`, `gate_experiment` → `experiments/gate_embedllm`. Không
+  đổi code; tier của các model giữ nguyên (`tiers.json` hai thí nghiệm giống nhau). α ở mức 25%: 0,660 → 0,689; τ = 0,468.
+- **Quy trình chạy.** `python -m llmrouter.api --config configs/serving/app.yaml`, rồi gửi 7 câu qua `/v1/chat/completions`.
+- **Sự cố.** Không có.
+- **Kết quả.** 7/7 câu có câu trả lời, không phải dự phòng: 2 câu toán (1 tiếng Việt) vào Math; câu phân tích lịch sử tiếng Việt và câu Lesch-Nyhan
+  vào Strong; 3 câu dễ vào Small, gồm "What is the capital of France?" (trước đó vào Strong). RAM còn trống 6,9 GiB khi nạp cả 3 model và bge-m3.
+- **Hạn chế.** Thử 7 câu chỉ để kiểm đường chạy. `llama3:8b` trả lời câu hỏi tiếng Việt bằng tiếng Anh. Thanh trượt vẫn lệch với câu kiểu đề thi,
+  cả tiếng Anh lẫn tiếng Việt (25% thành 46–48%, `sw_ranking.md`).
+
+### 2026-12-30 — `tie_policy`: giữ `half`
+
+#### Mục tiêu / vấn đề cần giải
+
+`half` (câu hòa tính nửa trận thắng mỗi bên) chưa từng được so với `drop` (bỏ câu hòa). Giữa tier 5 và tier 2, phần hòa trung bình trên val là 67%.
+
+#### Thay đổi
+
+Không đổi code hay config.
+
+#### Quy trình chạy
+
+```bash
+# T = half, drop; 8 cặp model thật cố định của lần chọn số tier
+python -m llmrouter sweep --config configs/experiments/sw_ranking_embedllm_tier_sweep.yaml --set data.tie_policy=T \
+  --set "sweep.grid.gamma=[1.0e+2, 10.0, 1.0e+4, 1.0e+6]" --set "sweep.grid.top_k=[100, 50, 300, 1000]" --set name=sw_ranking_tie_m3_T
+```
+
+CPU, 0 USD. CI bootstrap theo câu và phần "mọi cặp model" tính **ngoài CLI**. Không dùng test.
+
+#### Sự cố
+
+Không có.
+
+#### Kết quả
+
+SW, bge-m3, 5 tier, fit trên EmbedLLM train, chấm trên **val** 3.419 câu, mỗi cách dùng tham số tốt nhất của nó (`half`: 100 / 100; `drop`: 1e4 / 300):
+
+| | `half` | `drop` | Random | Hiệu APGR [CI 95%] |
+| --- | --- | --- | --- | --- |
+| 8 cặp: APGR / CPT(50%) / CPT(80%) | 0,703 / 26,9% / 48,6% | 0,686 / 29,1% / 50,7% | 0,502 / 49,7% / 79,7% | +0,017 [+0,007, +0,025] |
+| 3.586 cặp khác tier, lệch từ 0,05: APGR | 0,719 | 0,705 | — | +0,015 [+0,010, +0,020] |
+
+`half` hơn ở cả 16 điểm lưới, ở cả 8 cặp (4 cặp có CI không chứa 0) và ở 80% trong 3.586 cặp. `drop` làm `P` trải rộng hơn: khoảng α 20–80% của
+Llama-3 70B / 8B là 0,156 so với 0,061.
+
+#### Nhận xét
+
+`P` trải rộng hơn không có nghĩa là xếp hạng tốt hơn. Bỏ câu hòa làm mất thông tin "gọi model nào cũng như nhau", là điều router cần biết để
+tiết kiệm lượt gọi Strong.
+
+#### Hạn chế và việc tiếp theo
+
+Mới thử với SW và bge-m3. Tham số chọn và chấm trên cùng val.
+
+### 2026-12-30 — Chọn số tier trên val: giữ 5
+
+#### Mục tiêu / vấn đề cần giải
+
+Vấn đề mở D: số tier 5 chưa từng được kiểm. Tier chia theo độ chính xác trên train nên không đổi theo embedder, nhưng chất lượng router với
+mỗi cách chia thì có.
+
+#### Thay đổi
+
+Config mới `configs/experiments/sw_ranking_embedllm_tier_sweep.yaml`: 8 cặp model thật cố định (chốt trước khi chạy) và lưới nhỏ 3 × 3
+`gamma`, `top_k`. Không đổi code.
+
+#### Quy trình chạy
+
+```bash
+# K = 3, 5, 7, 10
+python -m llmrouter sweep --config configs/experiments/sw_ranking_embedllm_tier_sweep.yaml --set data.n_tiers=K --set name=sw_ranking_tiers_m3_K
+```
+
+Khoảng 3 phút cho cả bốn, CPU, 0 USD. Phần "mọi cặp model" và CI bootstrap theo câu tính **ngoài CLI**. Không dùng test.
+
+#### Sự cố
+
+Không có.
+
+#### Kết quả
+
+SW, bge-m3, `gamma = 100`, `top_k = 100`, fit trên EmbedLLM train, chấm trên **val** 3.419 câu. Cặp cùng tier không định tuyến được nên tính 0,5
+(random theo định nghĩa ≈ 0,50):
+
+| Số tier | 8 cặp cố định | Hiệu so với 5 tier [CI 95%] | 3.632 cặp lệch từ 0,05 | Hiệu so với 5 tier [CI 95%] | Cặp rơi vào cùng tier |
+| --- | --- | --- | --- | --- | --- |
+| 3 | 0,648 | [−0,069, −0,041] | 0,681 | −0,035 [−0,041, −0,030] | 17,8% |
+| 5 | 0,703 | — | 0,717 | — | 1,3% |
+| 7 | 0,704 | [−0,004, +0,008] | 0,719 | +0,002 [0,000, +0,003] | 0,2% |
+| 10 | 0,705 | [−0,004, +0,009] | 0,721 | +0,004 [+0,002, +0,005] | 0,0% |
+
+Trên 2.979 cặp mà cả bốn cách chia đều tách được: 0,720 / 0,722 / 0,721 / 0,723. Với lưới `gamma`, `top_k`, điểm tốt nhất của 5 / 7 / 10 tier là
+0,7027 / 0,7059 / 0,7063 trên 8 cặp.
+
+Số model mỗi tier: 5 tier 16 / 24 / 20 / 29 / 13; 10 tier 10 / 6 / 12 / 12 / 15 / 12 / 21 / 4 / 7 / 3.
+
+#### Nhận xét
+
+Số tier hầu như không đổi khả năng xếp hạng câu. Nó chủ yếu quyết định có tách được hai model hay không, và 5 tier đã tách được 98,7% số cặp.
+
+#### Hạn chế và việc tiếp theo
+
+- `gamma`, `top_k` = (100, 100) vốn chọn với 5 tier, hơi có lợi cho 5 tier.
+- Mới thử với SW; thiết kế yêu cầu thử cả với Matrix Factorization. `tie_policy` chưa thử. Chưa xem số tier với giấu bộ.
+
+### 2026-12-30 — Chạy app với 3 model thật trên máy cá nhân (Ollama, CPU)
+
+#### Mục tiêu / vấn đề cần giải
+
+App (ADR 0008) mới chỉ thử với endpoint không gọi được. Cần biết máy cá nhân có host nổi cả 3 vai trò không và đường đi
+đầy đủ (định tuyến → gọi model → trả lời → log) có chạy không.
+
+#### Thay đổi
+
+- Không đổi code. `configs/serving/app.yaml`: router `sw_ranking_tuned_small`; thời gian chờ model 300 s, UI 620 s.
+- Máy: i7-13700, RAM 32 GB, không có GPU rời. Ollama 0.40.26, model ở `D:\ollama\models`. Biến môi trường mức User:
+  `OLLAMA_MODELS`, `OLLAMA_MAX_LOADED_MODELS=3`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_CONTEXT_LENGTH=4096`, `OLLAMA_KEEP_ALIVE=30m`.
+- Vai trò (lưu trong `data/app/llmrouter.sqlite`), thanh trượt 25% Strong:
+
+| Vai trò | Model | Lượng tử | Tier | RAM khi nạp | Token/giây |
+| --- | --- | --- | --- | --- | --- |
+| Math | `qwen2-math:7b` | Q4_0 | — | 4,82 GB | 11,6 |
+| Small | `gemma:2b-instruct-q4_K_M` | Q4_K_M | 1 | 1,95 GB | 26,2 |
+| Strong | `llama3:8b-instruct-q4_K_M` | Q4_K_M | 4 | 5,58 GB | 9,4 |
+
+#### Quy trình chạy
+
+```bash
+winget install --id Ollama.Ollama -e
+ollama pull qwen2-math:7b
+ollama pull gemma:2b-instruct-q4_K_M
+ollama pull llama3:8b-instruct-q4_K_M
+.venv/Scripts/python.exe -m llmrouter.api --config configs/serving/app.yaml
+.venv/Scripts/python.exe -m streamlit run src/llmrouter/ui/app.py --server.address 127.0.0.1
+```
+
+#### Sự cố
+
+- `qwen2.5-math` không có trong thư viện chính thức của Ollama: dùng `qwen2-math:7b`. `configs/serving/demo.yaml` vẫn ghi tên cũ.
+- "Kiểm tra kết nối" của Math báo được nhưng câu trả lời rỗng, và câu trả lời của nó hay mở đầu bằng `:` hoặc xuống dòng.
+  Có thể do template của Ollama thiếu xuống dòng sau `<|im_start|>assistant`; chưa kiểm chứng.
+
+#### Kết quả
+
+- Cả 3 model cùng nằm trong RAM (12,4 GB, 100% CPU); RAM trống từ 16,2 xuống 5,1 GiB. Tốc độ đo một lần mỗi model, tối đa 120 token.
+- 10 câu qua `/v1/chat/completions` (tính ngoài CLI, tối đa 40 token) đều có câu trả lời. Ở 25%: 2 câu toán tiếng Anh sang Math
+  (`p_math` 0,997 và 0,988), 6 câu còn lại có 1 sang Strong, 5 sang Small. Thanh trượt 100% đưa câu thử sang Strong.
+- Dự phòng: đổi tên model Math thành tên không tồn tại thì Small trả lời, `fallback_from = math`; đã khôi phục.
+- Bốn trang UI chạy không lỗi với API thật (`AppTest`), một câu chat có câu trả lời. Cổng 11434, 8000, 8501 chỉ nghe 127.0.0.1.
+
+#### Nhận xét
+
+- Định tuyến chạy đúng cơ chế nhưng vài quyết định không hợp lý: "What is the capital of France?" sang Strong (`P` 0,674, α 0,660),
+  còn câu về hội chứng Lesch-Nyhan sang Small (0,644). Chỉ là vài câu ngoài phân phối train, không phải số đo chất lượng;
+  phù hợp với vấn đề mở I (router chủ yếu nhận ra bộ).
+- Câu toán tiếng Việt có `p_math` 0,402 < τ 0,632 nên sang Small: embedder bge-small chỉ cho tiếng Anh.
+
+#### Hạn chế và việc tiếp theo
+
+Strong chỉ là 8B (tier 4), chưa phải tier 5 của thiết kế. Chưa đưa tập test qua API (cổng giai đoạn 2). Chưa đặt giá nên phần
+chi phí trên UI trống. Thử bge-m3 cho tiếng Việt.
+
+### 2026-12-30 — Thay khung báo cáo, bỏ script xuất số liệu; đổi cấu hình app
+
+#### Mục tiêu / vấn đề cần giải
+
+Người dùng chủ động thay `report/` bằng khung mới, nên mục "Dựng lại báo cáo LaTeX" ngay dưới chỉ còn là lịch sử. Ba test của
+`report/tools/export_results.py` lỗi vì script không còn.
+
+#### Thay đổi
+
+- `report/`: khung XeLaTeX mới (`chuong/`, `preamble.tex`, `thongtin.tex`, `thamkhao.bib`). Không còn `report/tools/`,
+  `report/common/` và `progress-report/`.
+- `tests/test_report_export.py`: bỏ qua khi không có `report/tools/export_results.py` (trước đó chỉ bỏ qua khi `report/` trống).
+- `configs/serving/app.yaml` (người dùng sửa): `router_experiment` từ `sw_ranking_full_small` sang `sw_ranking_tuned_small`;
+  `models.request_timeout_s` 120 → 300, `ui.request_timeout_s` 180 → 620, vì model chạy CPU có thể mất vài phút cho một câu.
+
+#### Quy trình chạy
+
+`python -m pytest -q -m "not slow and not network"`; chưa chạy lại app với cấu hình mới.
+
+#### Sự cố
+
+Không có.
+
+#### Kết quả
+
+213 test qua, 3 test bỏ qua.
+
+#### Nhận xét
+
+Không có.
+
+#### Hạn chế và việc tiếp theo
+
+- Số liệu không còn tự sinh vào báo cáo.
+- `CLAUDE.md` và `docs/ROADMAP.md` vẫn mô tả khung báo cáo cũ.
+
+### 2026-12-30 — Dựng lại báo cáo LaTeX theo khung 3 vai trò
+
+#### Mục tiêu / vấn đề cần giải
+
+`report/` và `progress-report/` trống trên máy này: git chỉ lưu gitlink (`b2d1f4f`, `c7a7abc`), không có `.gitmodules`, và không
+tìm thấy bản gốc. Bản cũ (mục 2026-11-30) cũng viết cho khung gpt-4 / Mixtral và chỉ đọc `eval/<bộ>/`.
+
+#### Thay đổi
+
+- `report/`: `main.tex`, `frontmatter/`, `chapters/01–07`, `appendices/a_tai_hien.tex`. Có nội dung ngắn từ tài liệu thiết kế
+  và log; phần chưa có là `\TODO{...}`. Tên thí nghiệm khai báo một chỗ trong `main.tex` (`\expSW`, `\expSWdef`, `\expGate`).
+- `report/common/llmrouter.sty`: T5 + TeX Gyre Termes, `newtxmath`, biblatex/biber, `siunitx` dấu phẩy thập phân; macro `\res`,
+  `\resrow`, `\resrandom`, `pgrplot`/`\pgrline`, `\code`. `\res` không có số thì in `??` và cảnh báo trong log.
+- `report/tools/export_results.py`: `bench` là đường dẫn dưới `eval/` (`tier2_vs_tier5/all`); thêm `gate` (mốc từ khoá mang tiền
+  tố `b`), `calib/<cặp>` và `tiers`. Test mới `test_export_reads_pair_gate_and_tier_layout`.
+- `progress-report/`: `_template.tex`, `sw_ranking.tex`. Chưa viết lại `random.tex`.
+- Bỏ `build.ps1`; cấu hình build nằm trong `latexmkrc`. Sửa `CLAUDE.md` và skill `add-router` theo.
+
+#### Quy trình chạy
+
+```bash
+python report/tools/export_results.py
+cd report && latexmk                          # build/main.pdf
+cd progress-report && latexmk sw_ranking.tex  # build/sw_ranking.pdf
+```
+
+#### Sự cố
+
+- `build.ps1` không chạy được: Group Policy đặt `MachinePolicy = Restricted`. Dùng thẳng `latexmk`.
+- `siunitx` tách nhóm cả phần thập phân (`0,600.5`): đặt `group-digits=integer`.
+- biblatex không có chuỗi tiếng Việt: ánh xạ sang tiếng Anh rồi định nghĩa lại các chuỗi cần dùng.
+
+#### Kết quả
+
+Khóa luận 20 trang, báo cáo `sw_ranking` 2 trang, không lỗi, không tràn lề, không tham chiếu hỏng. TeX Live 2026: build từ đầu
+khoảng 19 giây (chạy cùng lúc với báo cáo tiến độ), sửa một chương khoảng 3,5 giây. Số trong PDF khớp log (tier 5 / tier 2: APGR
+0,663, CPT(50%) 30,5%, CPT(80%) 55,5%, random 0,499).
+
+#### Hạn chế và việc tiếp theo
+
+- Hai gitlink đã gỡ khỏi index, file báo cáo nằm thẳng trong repo này, kể cả `common/generated/` (khoảng 1.060 file, 1,1 MB) để
+  build được khi không có `experiments/`.
+- Khoảng tin cậy và phép gộp giấu bộ tính ngoài CLI, chưa đưa vào báo cáo.
+- Bìa, công trình liên quan, thảo luận và ảnh giao diện còn là `\TODO`.
 
 ### 2026-12-29 — Bỏ `logreg` khỏi so sánh bắt buộc
 

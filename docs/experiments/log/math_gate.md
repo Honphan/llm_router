@@ -7,6 +7,7 @@ Nhật ký riêng của cổng toán (`gate/`). Giải thích: [`../math_gate.md
 
 | Ngày | Biến thể | Thí nghiệm | Precision / recall (test) | Kết luận ngắn |
 | --- | --- | --- | --- | --- |
+| 2026-12-30 | bge-m3: chạy đầy đủ và giấu bộ | `gate_embedllm`, `gate_m3_lobo_<bộ>` | 0,948 / 0,992 (keyword 0,638 / 0,660) | recall cao hơn bge-small, precision test hụt nhẹ dưới 0,95; toán tiếng Việt khá hơn rõ trong thử nhanh |
 | 2026-12-29 | giấu bộ (LOBO): gsm8k, mathqa, asdiv | `gate_full_small_lobo_<bộ>` | recall trên bộ giấu 0,967 / 0,850 / 0,945 (keyword 0,862 / 0,467 / 0,759) | nhận được bộ toán chưa gặp; mathqa bỏ sót khoảng 15% |
 | 2026-12-22 | chạy lại trên máy mới (CPU fp32), không đổi gì | `gate_full_small` | 0,953 / 0,979 (keyword 0,627 / 0,653) | tái hiện được 2026-12-13, cùng TP / FP / FN |
 | 2026-12-13 | đầy đủ EmbedLLM, bge-small | `gate_full_small` | 0,953 / 0,979 (keyword 0,627 / 0,653) | đạt precision mục tiêu trên test; nhãn theo bộ, cần lobo |
@@ -14,6 +15,43 @@ Nhật ký riêng của cổng toán (`gate/`). Giải thích: [`../math_gate.md
 | 2026-12-10 | cài đặt đầu tiên: `logreg` + mốc `keyword` | chưa chạy dữ liệu thật | — | τ theo precision trên val; có test |
 
 ## Nhật ký
+
+### 2026-12-30 — Chuyển sang bge-m3
+
+#### Mục tiêu / vấn đề cần giải
+
+Khi chạy app, câu toán tiếng Việt lọt khỏi cổng dùng bge-small ([`khung.md`](khung.md), 2026-12-30). Chạy lại cổng với bge-m3 (đa ngữ).
+
+#### Thay đổi
+
+Không đổi code hay config: `gate_embedllm.yaml` vốn trỏ tới bge-m3.
+
+#### Quy trình chạy
+
+`gate-fit` rồi `gate-evaluate` với `gate_embedllm.yaml`, và thêm `--set "data.holdout_groups=[<bộ>]" --set name=gate_m3_lobo_<bộ>` cho gsm8k, mathqa,
+asdiv. Embedding lấy từ cache ([sw_ranking, 2026-12-30](sw_ranking.md)); 0 USD.
+
+#### Sự cố
+
+Không có.
+
+#### Kết quả
+
+Test 3.112 câu (656 câu toán, loại 114): precision 0,948, recall 0,992, FP 36, FN 5, τ = 0,468. `keyword`: 0,638 / 0,660. Trên 2.931 câu chung với
+bge-small (**ngoài CLI**): bge-m3 0,948 / 0,992 (FP 34, FN 5), bge-small 0,953 / 0,979 (FP 30, FN 13).
+
+Giấu bộ, recall trên bộ bị giấu (**ngoài CLI**): gsm8k 0,989, mathqa 0,869, asdiv 0,997 (bge-small 0,967 / 0,850 / 0,945).
+
+Thử nhanh 14 câu tiếng Việt tự soạn (**ngoài CLI**, chỉ để dò lỗi): bge-m3 đúng 13, bge-small đúng 11. bge-small bỏ sót 3 / 6 câu toán (chứng minh căn 2
+vô tỉ, diện tích hình chữ nhật, xác suất xúc xắc); bge-m3 nhận đủ 6 nhưng nhận nhầm "Uống bao nhiêu nước mỗi ngày là đủ?" (0,80).
+
+#### Nhận xét
+
+bge-m3 bỏ sót ít câu toán hơn, đổi lại precision trên test hụt nhẹ mục tiêu 0,95 (chọn τ trên val đạt 0,950).
+
+#### Hạn chế và việc tiếp theo
+
+14 câu quá ít để kết luận về tiếng Việt: cần tập câu tiếng Việt có nhãn, gồm cả câu đời thường có "bao nhiêu".
 
 ### 2026-12-29 — Giấu bộ (LOBO): cổng toán nhận được bộ toán chưa gặp
 

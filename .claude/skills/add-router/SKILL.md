@@ -43,7 +43,7 @@ Làm tuần tự; không nhảy bước. Mỗi bước xong thì đánh dấu tr
 - Thêm một mục vào "Dòng thời gian" của `docs/experiments/LOG.md` (vấn đề của bước trước → cách giải →
   kết quả → vấn đề còn lại).
 - Báo cáo tiến độ LaTeX: `Copy-Item progress-report/_template.tex progress-report/$name.tex`, điền các
-  mục (số liệu chỉ qua `\res{<exp>}{<bench>}{<key>}`), chạy `progress-report/build.ps1 -Export -Doc $name`.
+  mục (số liệu chỉ qua `\res{<exp>}{<cặp>/<bộ>}{<key>}`), chạy `python report/tools/export_results.py` rồi `cd progress-report && latexmk $name.tex`.
   Khi router đã có kết quả thật, bổ sung chương tương ứng trong `report/chapters/`.
 - Cập nhật bảng trạng thái trong `docs/ROADMAP.md`.
 - Chạy `make test`. Nhờ subagent `code-reviewer` rà lại diff trước khi báo xong.

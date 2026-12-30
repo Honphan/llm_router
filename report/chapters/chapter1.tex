@@ -1,0 +1,28 @@
+% Câu trích dẫn mở đầu chương: không bắt buộc, xóa cả khối nếu không dùng
+\begin{savequote}[75mm]
+[Câu trích dẫn mở đầu chương, không bắt buộc.]
+\qauthor{[Tác giả]}
+\end{savequote}
+
+\chapter{Giới thiệu}
+
+\section{Đặt vấn đề}
+\goiy{Đi từ bối cảnh đến vấn đề cụ thể. Dẫn nguồn cho mỗi con số.}
+Gửi mọi câu hỏi tới mô hình mạnh nhất cho chất lượng cao nhưng tốn kém; gửi hết sang mô hình nhỏ thì rẻ nhưng dễ sai ở câu khó. Định tuyến LLM giải quyết mâu thuẫn này bằng cách chọn mô hình cho từng câu trước khi gọi. RouteLLM~\cite{routellm} học bộ định tuyến giữa một mô hình mạnh và một mô hình yếu từ dữ liệu so sánh của người dùng.
+
+Đồ án mở rộng hướng này lên ba vai trò, thêm một vai trò riêng cho câu hỏi toán.
+
+\section{Mục tiêu}
+\goiy{Mỗi mục tiêu phải đo được. Chương~\ref{chap:danhgia} phải trả lời lại từng mục tiêu.}
+Hệ thống hướng tới các mục tiêu sau:
+\begin{enumerate}
+\item Định tuyến đúng: câu toán vào Math, câu thường dễ vào Small, câu thường khó vào Strong.
+\item Đổi được mô hình của từng vai trò trên giao diện mà không huấn luyện lại bộ định tuyến.
+\item Đạt ít nhất 90\% chất lượng của Strong với không quá 50\% lượt gọi Strong (mức đề xuất, cần chốt).
+\end{enumerate}
+
+\section{Phạm vi}
+Phiên bản đầu gồm cổng toán, bộ định tuyến dễ/khó, thư viện mô hình và giao diện cấu hình. Định tuyến giữa hơn ba mô hình chung và tự tinh chỉnh mô hình nằm ngoài phạm vi.
+
+\section{Bố cục báo cáo}
+Chương~\ref{chap:coso} trình bày cơ sở lý thuyết. Chương~\ref{chap:thietke} mô tả thiết kế, Chương~\ref{chap:caidat} nói về cài đặt. Chương~\ref{chap:danhgia} đánh giá kết quả và Chương~\ref{chap:ketluan} kết luận.

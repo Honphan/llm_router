@@ -11,6 +11,12 @@ Số liệu chép từ `experiments/<tên>/` (do CLI ghi); phần tính thêm ng
 
 | Ngày | Biến thể | Thí nghiệm | APGR MT Bench / MMLU / GSM8K | Kết luận ngắn |
 | --- | --- | --- | --- | --- |
+| 2026-12-30 | cùng câu MMLU bằng tiếng Anh và tiếng Việt, bge-m3 (**val**, tính ngoài CLI) | không có | — | `P` gần như nhau (tương quan hạng 0,927); **thanh trượt lệch do loại câu, không phải do ngôn ngữ** |
+| 2026-12-30 | thử nhanh: độ giống nhau có học từ dữ liệu train, bge-m3 (**val** và VMLU, tính ngoài CLI) | không có | val, trung bình 3 cặp tier: 0,697 (SW hiện tại 0,686); VMLU 0,628–0,635 (0,577) | hướng cải thiện tốt nhất tới nay cho câu đã gặp và tiếng Việt; giấu bộ không đổi; chưa cài vào router |
+| 2026-12-30 | đo 2 model đang host trên 1.047 câu tiếng Việt (VMLU) và thử thêm chúng vào router (tính ngoài CLI) | không có | VMLU, tier4/1: bge-small 0,558, bge-m3 0,576 (random 0,497) | Strong hơn Small rõ (0,532 so với 0,347); với bge-small thanh trượt 25% không gửi câu Việt nào lên Strong; **đổi sang bge-m3 thì sửa được**; thêm 772 câu: bge-small gần như không đổi, bge-m3 0,577 → 0,602 (chưa chắc) |
+| 2026-12-30 | giấu bộ (LOBO) với bge-m3 tinh chỉnh | `sw_ranking_tuned_m3_lobo_<bộ>` | gộp, giấu bộ: tier5/2 0,529; Llama-3 70B/8B 0,529 | hơn bge-small ở tier 4/1, kém ở tier 5/3, hai cặp kia chưa rõ; **đổi embedder không giải được câu lạ** |
+| 2026-12-30 | bge-m3: quét `gamma` × `top_k` trên val, đo **test** với `gamma = 100`, `top_k = 100` | `sw_ranking_sweep_m3`, `sw_ranking_tuned_m3`, `sw_ranking_embedllm` | all: tier5/2 0,679; Llama-3 70B/8B 0,623 | trên câu chung hơn bge-small +0,019 đến +0,023 ở 3 cặp tier; Llama-3 +0,017 nhưng CI chứa 0 |
+| 2026-12-30 | mô phỏng thêm câu tự gán nhãn bằng 2 model đang host (**val**, tính ngoài CLI, bge-small) | không có | tier4/1: +0,004 với 300 câu loại mới, +0,009 với 1.000 câu; tối đa +0,018 | câu cùng loại gần như vô ích; câu loại mới có ích ít; chưa thêm dữ liệu |
 | 2026-12-29 | giấu bộ (LOBO), tinh chỉnh và mặc định, bge-small | `sw_ranking_{tuned,full}_small_lobo_<bộ>` | gộp, giấu bộ: tier5/2 0,535; Llama-3 70B/8B 0,503 | mất khoảng 75–85% lợi thế ở các cặp tier; Llama-3 ≈ random; α không chuyển sang bộ mới |
 | 2026-12-29 | `gamma = 1e4`, `top_k = 100`, bge-small, đo trên **test** | `sw_ranking_tuned_small` | all: tier5/2 0,663; Llama-3 70B/8B 0,597 | hơn mặc định có ý nghĩa ở 3 cặp tier (+0,025 đến +0,038); Llama-3 +0,018 nhưng CI chứa 0 |
 | 2026-12-29 | quét `gamma` × `top_k` trên **val**, bge-small | `sw_ranking_sweep_small` | val, trung bình 4 cặp: 0,668 (mặc định 0,646) | chọn `gamma = 1e4`, `top_k = 100`; `P` bớt phẳng; cặp Llama-3 70B/8B lại giảm; chưa chấm trên test |
@@ -36,6 +42,329 @@ Mỗi mục mới dùng đủ các phần sau, phần nào không có thì ghi "
 - **Hạn chế và việc tiếp theo**.
 
 ## Nhật ký
+
+### 2026-12-30 — Cùng một câu hỏi bằng tiếng Anh và tiếng Việt: router chấm gần như nhau
+
+#### Mục tiêu / vấn đề cần giải
+
+Các mục trước cho rằng thanh trượt lệch trên VMLU là do ngôn ngữ. Kiểm lại bằng câu song ngữ.
+
+#### Thay đổi
+
+Không đổi code hay config.
+
+#### Quy trình chạy
+
+Script tạm, **tính ngoài CLI**. 200 câu MMLU không phải toán trong tập val, ghép với bản tiếng Việt của `CohereLabs/Global-MMLU` theo nội dung câu; hai bản cùng
+định dạng. Chấm bằng `sw_ranking_tuned_m3`, cặp tier 4/1. Khoảng 2 phút.
+
+#### Sự cố
+
+Không có.
+
+#### Kết quả
+
+| | Tiếng Anh | Tiếng Việt |
+| --- | --- | --- |
+| `P` trung bình | 0,666 | 0,661 |
+| Lên Strong, thanh trượt 25% | 46,5% | 46,0% |
+| Lên Strong, thanh trượt 50% | 73,5% | 72,5% |
+
+Cosine giữa hai bản của cùng một câu 0,829, giữa hai câu khác nhau 0,381; 200/200 câu Việt có bản Anh của nó là câu gần nhất. Tương quan hạng của `P` 0,927; cùng
+vai trò ở 88,5% câu (thanh trượt 25%) và 97,0% (50%). Trung bình 62 / 100 láng giềng trùng nhau.
+
+#### Nhận xét
+
+- **Sửa kết luận trước**: thanh trượt lệch trên VMLU không phải do tiếng Việt. Câu MMLU tiếng Anh cũng lệch như vậy (25% thành 46,5%). Nguyên nhân hợp lý hơn là
+  loại câu: đề thi kiến thức được chấm cao hơn trung bình của tập tham chiếu.
+- Router không thấy khác biệt ngôn ngữ, nên cũng không biết nếu lợi thế thật của Strong thay đổi theo ngôn ngữ.
+
+#### Hạn chế và việc tiếp theo
+
+Chỉ thử một loại câu (MMLU), 200 câu, chỉ với bge-m3. α nên lấy từ câu giống câu người dùng thật sự hỏi, không phải chỉ từ "câu tiếng Việt".
+
+### 2026-12-30 — Thử nhanh: độ giống nhau có học từ dữ liệu train
+
+#### Mục tiêu / vấn đề cần giải
+
+`gamma`, `top_k`, số tier và `tie_policy` đã chọn xong. Embedding đo giống nhau về chủ đề, không phải về độ khó: thử thêm phần độ khó vào độ giống nhau.
+
+#### Thay đổi
+
+Không đổi code hay config.
+
+#### Quy trình chạy
+
+Script tạm, **tính ngoài CLI**, bge-m3, `gamma = 100`, `top_k = 100`, 26.337 câu train, 3.170 câu val, không dùng test. Hồi quy ridge từ embedding ra độ chính xác của
+5 tier (chỉ trên train; `lambda = 1`, chọn trên 3.000 câu train giữ lại, nằm ở mép dưới của lưới). Chiếu câu hỏi theo hệ số đó rồi trừ
+`c × khoảng cách²` vào cosine khi tìm láng giềng; phần Bradley-Terry giữ nguyên. Giấu bộ: cả ridge lẫn SW không thấy bộ đó. VMLU: 966 câu không
+phải toán, cặp tier 4/1, không câu tiếng Việt nào trong train. Khoảng 90 giây.
+
+#### Sự cố
+
+Không có.
+
+#### Kết quả
+
+APGR và hiệu so với SW hiện tại [CI bootstrap 95%, 300 lần]; val và giấu bộ là trung bình 3 cặp tier 4/1, 5/2, 5/3. Random theo định nghĩa ≈ 0,50; chưa tính CPT:
+
+| Cách | Val, câu đã gặp | Giấu bộ | VMLU |
+| --- | --- | --- | --- |
+| SW hiện tại | 0,686 | 0,521 | 0,577 |
+| SW + học, `c = 0,05` | 0,697, +0,011 [0,006, 0,016] | 0,518, −0,003 [−0,011, 0,005] | 0,628, +0,051 [0,008, 0,101] |
+| SW + học, `c = 0,15` | 0,697, +0,011 [0,005, 0,016] | 0,514, −0,007 [−0,017, 0,002] | 0,635, +0,059 [0,008, 0,121] |
+| Chỉ mô hình tuyến tính | 0,679, −0,007 [−0,014, 0,001] | 0,508, −0,013 [−0,023, −0,001] | 0,618, +0,041 [−0,013, 0,102] |
+| Trung bình SW và tuyến tính | 0,691, +0,004 [0,000, 0,008] | 0,521, 0,000 [−0,007, 0,006] | 0,610, +0,033 [0,006, 0,073] |
+
+Kết hợp với câu tiếng Việt (VMLU 966 câu, chia 5 phần, 3 seed; `c = 0,05`; ngưỡng tiếng Việt lấy phân vị trên các phần còn lại):
+
+| Độ giống nhau | Thêm khoảng 772 câu Việt vào fit | APGR VMLU, hiệu so với hiện tại [CI 95%] | α tiếng Việt, 25%: lên Strong / đúng | α tiếng Việt, 50%: lên Strong / đúng |
+| --- | --- | --- | --- | --- |
+| hiện tại | không | 0,577 | 24,9% / 0,402 | 50,1% / 0,458 |
+| hiện tại | có | 0,602, +0,025 [−0,001, 0,060] | 25,4% / 0,412 | 50,0% / 0,472 |
+| có học | không | 0,628, +0,051 [0,014, 0,106] | 24,9% / 0,416 | 49,6% / 0,480 |
+| có học | có | 0,627, +0,050 [0,005, 0,108] | 25,2% / 0,413 | 50,0% / 0,480 |
+
+Random cùng tỷ lệ: 0,393 ở 25%, 0,439 ở 50%. Khi đã có độ giống nhau có học, thêm câu tiếng Việt vào fit không tăng gì: −0,001 [−0,021, 0,014].
+
+#### Nhận xét
+
+- Vẫn là SW Ranking, chỉ đổi cách tìm láng giềng; hơn cả SW hiện tại lẫn mô hình tuyến tính đứng riêng trên val.
+- Mức tăng trên VMLU lớn hơn mức tăng khi thêm 772 câu tiếng Việt (+0,025), mà không cần gán nhãn thêm.
+- Không giúp loại câu bị giấu: vấn đề loại câu mới vẫn còn.
+- Câu VMLU có ích rõ nhất ở bước hiệu chỉnh α cho loại câu đề thi (25% trên thanh trượt cho đúng khoảng 25%), không phải ở dữ liệu fit.
+
+#### Hạn chế và việc tiếp theo
+
+CI trên VMLU rộng. Thử nhanh nhiều cách trên cùng val nên số có thể lạc quan. Tiếp: cài thành tham số của `sw_ranking` kèm test, quét `c` và `lambda` trên val,
+rồi mới chấm test một lần.
+
+### 2026-12-30 — Tiếng Việt (VMLU): Strong hơn Small, nhưng router không gửi câu nào lên Strong
+
+#### Mục tiêu / vấn đề cần giải
+
+Mục mô phỏng bên dưới để ngỏ: `llama3:8b` có hơn `gemma:2b` ở tiếng Việt không, và thêm câu tiếng Việt vào dữ liệu fit có đáng không.
+
+#### Thay đổi
+
+Không đổi code, config hay router. Câu hỏi và câu trả lời thô lưu ở `data/local_eval/vmlu/` (không commit).
+
+#### Quy trình chạy
+
+- Dữ liệu: `tridm/VMLU` trên Hugging Face (revision `9ed8d5ca`), toàn bộ câu có đáp án: 303 train + 744 validation, 58 môn. Phần test 9.833 câu
+  không công bố đáp án.
+- Hỏi `gemma:2b-instruct-q4_K_M` và `llama3:8b-instruct-q4_K_M` qua Ollama, `temperature = 0`, yêu cầu chỉ trả lời một chữ cái, tối đa 48 token.
+  Không tìm được đáp án thì tính sai. Khoảng 35 phút trên CPU.
+- 81 câu thuộc 5 môn toán, xác suất tách riêng vì dành cho vai trò Math; số định tuyến tính trên 966 câu còn lại.
+- Thử thêm dữ liệu: chia 5 phần, thêm nhãn 2 model của 4 phần vào dữ liệu fit, chấm trên phần còn lại, 2 seed. Cài lại phép tính của router
+  trong script tạm nên APGR gốc lệch nhẹ (0,546 so với 0,558 của router đã lưu). Tất cả **tính ngoài CLI**; không dùng test EmbedLLM.
+
+#### Sự cố
+
+- Lần thử 27 câu trước đó cho hai model bằng nhau (0,48): do mẫu quá nhỏ, số đầy đủ bác bỏ.
+- `llama3` có 37 câu, `gemma` 3 câu không tách được đáp án, phần lớn là câu toán: model giải dài quá 48 token. Vì vậy điểm toán của
+  `llama3` bị hạ thấp, không dùng để so hai model ở toán.
+
+#### Kết quả
+
+| Nhóm | Số câu | `gemma:2b` | `llama3:8b` | Chênh lệch [CI 95%] |
+| --- | --- | --- | --- | --- |
+| Không phải toán | 966 | 0,347 | 0,532 | +0,185 [0,146, 0,224] |
+| STEM (trừ toán) | 302 | 0,338 | 0,543 | +0,205 [0,132, 0,275] |
+| Khoa học xã hội | 184 | 0,359 | 0,543 | +0,185 [0,098, 0,272] |
+| Nhân văn | 324 | 0,343 | 0,522 | +0,179 [0,111, 0,247] |
+| Khác | 156 | 0,359 | 0,519 | +0,160 [0,064, 0,250] |
+| Toán | 81 | 0,284 | 0,222 | −0,062 [−0,185, 0,062] |
+
+Đoán mò 0,25. Trên câu không phải toán: chỉ `llama3` đúng 294, chỉ `gemma` đúng 115, cùng đúng 220, cùng sai 337.
+
+Router đang có, cặp tier 4/1, 966 câu không phải toán (dữ liệu fit EmbedLLM):
+
+| Router | APGR [CI 95%] | CPT(50%) | CPT(80%) | Random APGR |
+| --- | --- | --- | --- | --- |
+| `sw_ranking_tuned_small` | 0,558 [0,489, 0,624] | 0,406 | 0,726 | 0,497 |
+| `sw_ranking_tuned_m3` | 0,576 [0,512, 0,652] | 0,412 | 0,666 | 0,497 |
+
+Tỷ lệ câu tiếng Việt thực sự lên Strong và độ chính xác, khi α lấy từ tập tham chiếu tiếng Anh:
+
+| Thanh trượt | bge-small: lên Strong | bge-small: đúng | bge-m3: lên Strong | bge-m3: đúng |
+| --- | --- | --- | --- | --- |
+| 10% | 0% | 0,347 | 19,3% | 0,396 |
+| 25% (đang dùng) | 0,1% | 0,348 | 48,3% | 0,454 |
+| 50% | 1,9% | 0,352 | 78,0% | 0,510 |
+| 75% | 24,9% | 0,402 | 93,8% | 0,530 |
+| 90% | 97,6% | 0,532 | 97,4% | 0,530 |
+
+Thêm câu VMLU vào dữ liệu fit (bge-small; thanh trượt giữ 25%):
+
+| Số câu thêm | APGR trên VMLU | Lên Strong | APGR val tiếng Anh | APGR gộp Anh + Việt |
+| --- | --- | --- | --- | --- |
+| 0 | 0,546 | 0,1% | 0,686 | 0,664 |
+| 100 | 0,562 / 0,568 | 0% | 0,686 | 0,676 / 0,673 |
+| 300 | 0,548 / 0,559 | 0,9% / 3,1% | 0,686 | 0,668 / 0,668 |
+| khoảng 772 | 0,559 / 0,570 | 1,0% / 1,3% | 0,686 | 0,668 / 0,671 |
+
+Làm lại với bge-m3 (`gamma = 100`, `top_k = 100`), trung bình 3 seed. Cột cuối là thay đổi của mức tăng độ chính xác so với random:
+
+| Số câu thêm | APGR trên VMLU | Lên Strong | APGR val tiếng Anh | APGR gộp Anh + Việt | Thay đổi [CI 95%] |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 0,577 | 49,0% | 0,694 | 0,655 | — |
+| 100 | 0,576 | 48,6% | 0,695 | 0,656 | +0,0003 [−0,0007, 0,0013] |
+| 300 | 0,583 | 45,8% | 0,695 | 0,660 | +0,0016 [−0,0003, 0,0036] |
+| khoảng 772 | 0,602 | 37,2% | 0,695 | 0,667 | +0,0041 [−0,0006, 0,0088] |
+
+Cổng toán trên VMLU (nhãn theo tên môn, 81 câu toán): `gate_full_small` recall 0,259, precision 0,750; `gate_embedllm` (bge-m3) recall 0,790,
+precision 0,552. Chưa chạy mốc `keyword`. Môn Lý, Hóa có câu tính toán nên precision theo tên môn có thể bị đánh giá thấp.
+
+#### Nhận xét
+
+- Cặp model hiện tại dùng được cho tiếng Việt: `llama3:8b` hơn `gemma:2b` ở mọi nhóm môn không phải toán.
+- Với bge-small, `P` của câu tiếng Việt dồn vào khoảng hẹp (tứ phân vị 0,526–0,547), dưới α = 0,660, nên thanh trượt 25% gần như tắt Strong. Thêm
+  gần 800 câu vẫn chỉ đưa khoảng 1% câu lên Strong.
+- Với bge-m3 thì ngược lại: 25% trên thanh trượt thành 48% câu tiếng Việt. Độ chính xác tăng 0,348 → 0,454, chủ yếu do gọi Strong nhiều hơn;
+  random với cùng 48,3% được 0,436. α không giữ đúng tỷ lệ trên VMLU ở cả hai embedder (với bge-m3 là do loại câu, không phải ngôn ngữ: xem mục câu song ngữ).
+- Trong nội bộ câu tiếng Việt router chỉ hơn random ít. Mức tăng độ chính xác trung bình so với random: bge-small +0,011 [−0,002, 0,021],
+  bge-m3 +0,014 [0,003, 0,025].
+- Thêm dữ liệu: với bge-small gần như vô ích; với bge-m3 APGR tăng dần theo số câu và chưa chững ở 772 câu, thanh trượt cũng bớt lệch
+  (49% → 37%, mục tiêu 25%), nhưng CI còn chứa 0. Vậy nên đổi embedder trước, gom thêm câu, rồi mới fit lại.
+
+#### Hạn chế và việc tiếp theo
+
+VMLU là đề thi trắc nghiệm, chưa đại diện cho câu chat. 86 / 966 câu có câu gần trùng (cosine ≥ 0,95 theo bge-small; 29 câu theo bge-m3), không loại, nên kết quả
+thêm dữ liệu nếu lệch thì lệch theo hướng lạc quan. Tiếp: app đã chuyển sang cặp bge-m3 cùng ngày;
+hiệu chỉnh α với tập tham chiếu có câu tiếng Việt (giai đoạn 4; đụng phần dùng chung nên cần kế hoạch và ADR).
+
+### 2026-12-30 — Chuyển sang bge-m3: quét lại, đo test, giấu bộ
+
+#### Mục tiêu / vấn đề cần giải
+
+Câu hỏi thật sẽ có tiếng Việt, còn bge-small là model tiếng Anh. Chạy lại với bge-m3 (đa ngữ, embedder đã chọn trong thiết kế),
+quét lại `gamma`, `top_k`, và xem đổi embedder có giúp với loại câu chưa gặp không.
+
+#### Thay đổi
+
+Config mới `sw_ranking_embedllm_sweep.yaml` (cùng lưới 7 × 7 với bge-small) và `sw_ranking_embedllm_tuned.yaml`. Không đổi code router.
+
+#### Quy trình chạy
+
+Embed 32.842 câu khác nhau (3,03 triệu token, 253 câu chạm mức cắt 512 token) trên CPU i7-13700: khoảng 95 phút, 0 USD, máy có chạy thêm
+Ollama. Embed **ngoài CLI** bằng script tạm gọi đúng lớp embedder của dự án (3 tiến trình × 5 luồng, mỗi tiến trình khoảng 1,7–2,3 GB
+RAM lúc đo), rồi ghép vào `data/cache/embeddings` dưới đúng khóa cache; 24 câu lấy ngẫu nhiên khớp với embed trực tiếp (cosine 1,0).
+
+```bash
+python -m llmrouter sweep --config configs/experiments/sw_ranking_embedllm_sweep.yaml
+# fit, calibrate, evaluate cho sw_ranking_embedllm.yaml (mặc định) và sw_ranking_embedllm_tuned.yaml; fit, evaluate cho random_embedllm.yaml
+# giấu bộ, với mỗi g trong 10 bộ: fit, calibrate, evaluate
+python -m llmrouter <bước> --config configs/experiments/sw_ranking_embedllm_tuned.yaml --set "data.holdout_groups=[$g]" --set name=sw_ranking_tuned_m3_lobo_$g
+```
+
+#### Sự cố
+
+Bộ lọc nhiễm chéo dùng cosine của embedder: bge-m3 loại 114 câu test, bge-small loại 297. Hai tập test khác nhau, nên so sánh giữa hai
+embedder chỉ tính trên 3.130 câu chung (**ngoài CLI**).
+
+#### Kết quả
+
+Quét trên **val** (3.419 câu, loại 109), APGR trung bình 4 cặp:
+
+| `gamma` \ `top_k` | null | 5000 | 1000 | 300 | 100 | 50 | 20 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 10 (mặc định) | 0,6523 | 0,6625 | 0,6801 | 0,6901 | 0,6933 | 0,6842 | 0,6809 |
+| 1e2 | 0,6586 | 0,6679 | 0,6819 | 0,6910 | **0,6934** | 0,6864 | 0,6793 |
+| 1e4 | 0,6699 | 0,6748 | 0,6864 | 0,6924 | 0,6926 | 0,6831 | 0,6754 |
+| 1e6 | 0,6791 | 0,6805 | 0,6862 | 0,6882 | 0,6843 | 0,6771 | 0,6667 |
+| 1e8 | 0,6770 | 0,6775 | 0,6789 | 0,6773 | 0,6740 | 0,6673 | 0,6583 |
+| 1e12 | 0,6550 | 0,6549 | 0,6545 | 0,6540 | 0,6519 | 0,6483 | 0,6447 |
+| 1e16 | 0,6382 | 0,6380 | 0,6380 | 0,6375 | 0,6373 | 0,6357 | 0,6317 |
+
+**Test** của bge-m3, all 3.317 câu, fit trên EmbedLLM train, seed 0; APGR / CPT(50%) / CPT(80%), CI bootstrap ghép cặp 1.000 lần (ngoài CLI):
+
+| Cặp | Tinh chỉnh | Mặc định | Random | Hiệu APGR [CI 95%] |
+| --- | --- | --- | --- | --- |
+| tier 4 / tier 1 | 0,721 / 23,0% / 46,8% | 0,676 / 25,2% / 54,0% | 0,501 / 49,8% / 79,6% | [+0,034, +0,054] |
+| tier 5 / tier 2 | 0,679 / 29,6% / 52,4% | 0,642 / 33,2% / 56,6% | 0,500 / 49,8% / 79,9% | [+0,027, +0,047] |
+| tier 5 / tier 3 | 0,682 / 29,3% / 53,2% | 0,640 / 33,4% / 58,5% | 0,501 / 49,6% / 79,8% | [+0,030, +0,056] |
+| Llama-3 70B / 8B | 0,623 / 37,2% / 60,9% | 0,596 / 35,0% / 67,7% | 0,501 / 49,2% / 79,8% | [−0,001, +0,052] |
+
+So hai embedder, đều tinh chỉnh, trên 3.130 câu test chung:
+
+| Cặp | bge-m3 | bge-small | Random | Hiệu APGR [CI 95%] |
+| --- | --- | --- | --- | --- |
+| tier 4 / tier 1 | 0,719 / 23,4% / 47,7% | 0,696 / 25,2% / 51,1% | 0,503 / 49,3% / 79,5% | +0,023 [+0,015, +0,029] |
+| tier 5 / tier 2 | 0,684 / 29,2% / 52,2% | 0,663 / 30,5% / 55,5% | 0,498 / 50,3% / 80,2% | +0,021 [+0,012, +0,028] |
+| tier 5 / tier 3 | 0,683 / 29,2% / 53,2% | 0,664 / 31,3% / 56,9% | 0,496 / 50,5% / 80,4% | +0,019 [+0,007, +0,029] |
+| Llama-3 70B / 8B | 0,613 / 38,1% / 60,6% | 0,596 / 40,6% / 65,2% | 0,497 / 50,2% / 79,8% | +0,017 [−0,009, +0,040] |
+
+**Giấu bộ**, gộp trên cùng 3.130 câu, `P` đổi sang phân vị như mục 2026-12-29 (**ngoài CLI**; cách tính này cho lại số bge-small cũ, lệch
+không quá 0,001):
+
+| Cặp | bge-m3 | bge-small | Random | Hiệu APGR [CI 95%] |
+| --- | --- | --- | --- | --- |
+| tier 4 / tier 1 | 0,584 / 37,3% / 69,6% | 0,549 / 41,6% / 72,6% | 0,503 / 49,5% / 79,7% | +0,035 [+0,023, +0,048] |
+| tier 5 / tier 2 | 0,529 / 44,4% / 74,8% | 0,534 / 44,7% / 74,4% | 0,502 / 49,8% / 79,9% | −0,005 [−0,016, +0,008] |
+| tier 5 / tier 3 | 0,502 / 48,1% / 77,8% | 0,524 / 45,7% / 75,8% | 0,502 / 49,9% / 79,7% | −0,023 [−0,038, −0,007] |
+| Llama-3 70B / 8B | 0,529 / 46,6% / 76,4% | 0,503 / 47,4% / 74,4% | 0,505 / 49,6% / 79,7% | +0,026 [−0,005, +0,061] |
+
+α cho 50% Strong vẫn không chuyển được: khi giấu gsm8k, 1% câu của bộ này được gửi Strong (tier 5 / 2), như bge-small.
+
+#### Nhận xét
+
+1. Với loại câu đã gặp, bge-m3 tốt hơn bge-small một chút, có ý nghĩa ở 3 cặp tier.
+2. Với loại câu chưa gặp, đổi embedder **không giải quyết được**: chỉ tier 4 / 1 khá hơn, tier 5 / 3 về mức random.
+3. `gamma` từ 10 đến 1e4 với `top_k` 100–300 gần như ngang nhau (0,690–0,693); phần tăng chủ yếu đến từ `top_k`.
+
+#### Hạn chế và việc tiếp theo
+
+- EmbedLLM toàn tiếng Anh: chưa đo được phần Small / Strong với tiếng Việt.
+- `gamma`, `top_k` chọn trên val có đủ 10 bộ, nên số giấu bộ hơi lạc quan. Một seed.
+- Chưa chạy giấu bộ cho `logreg` và chưa thử router học độ khó của câu (họ IRT).
+
+### 2026-12-30 — Thêm câu tự gán nhãn có giúp router không? (mô phỏng trên val)
+
+#### Mục tiêu / vấn đề cần giải
+
+Trước khi tự chạy câu hỏi bằng 2 model đang host để thêm dữ liệu fit, kiểm xem việc đó có đáng làm không.
+
+#### Thay đổi
+
+Không đổi code, config hay dữ liệu.
+
+#### Quy trình chạy
+
+Script tạm, **tính ngoài CLI**, bge-small, `gamma = 1e4`, `top_k = 100`, 2.335 câu val không phải toán (đã lọc nhiễm chéo, không dùng test). Tier giữ
+nguyên. Giấu lần lượt 7 bộ khỏi dữ liệu fit rồi thêm lại N câu của bộ đó, nhãn chỉ từ `gemma-2b-it` (tier 1) và `Llama-3-8B-Instruct`
+(tier 4) lấy sẵn trong EmbedLLM. Mỗi N chọn câu ngẫu nhiên một lần. CI bootstrap 200 lần theo câu val, không gồm sai số do chọn câu.
+
+Thử thật: câu VMLU validation (tiếng Việt, trắc nghiệm) qua Ollama, chỉ trả lời một chữ cái.
+
+#### Sự cố
+
+Thử thật chạy cùng lúc với việc embed bge-m3 nên thời gian mỗi câu cao hơn lúc máy rảnh, và chỉ kịp 27 câu chung.
+
+#### Kết quả
+
+APGR val, dữ liệu cùng loại: 1.000 / 10.000 / 26.337 câu fit cho 0,669 / 0,680 / 0,685 (tier 4/1). Random theo định nghĩa ≈ 0,50 (không tính lại trên val).
+
+| Thêm câu của bộ đã giấu | tier 4/1 (0,668 khi chưa thêm) | Llama-3 8B / gemma-2b (0,668 khi chưa thêm) |
+| --- | --- | --- |
+| 100 câu, nhãn 2 model | +0,002 [0,001, 0,003] | +0,003 [0,002, 0,004] |
+| 300 câu, nhãn 2 model | +0,004 [0,003, 0,006] | +0,006 [0,004, 0,008] |
+| 1.000 câu, nhãn 2 model | +0,009 [0,008, 0,011] | +0,012 [0,009, 0,015] |
+| 300 câu, nhãn 102 model | +0,008 [0,006, 0,009] | +0,008 [0,006, 0,011] |
+| toàn bộ bộ đó, nhãn 102 model | +0,018 [0,015, 0,020] | +0,018 [0,012, 0,022] |
+
+Giấu mmlu (nửa số câu val): 0,603 → 0,611 (300 câu) → 0,634 (1.000 câu), tối đa 0,685; trong nội bộ mmlu 0,51 → 0,51 → 0,53, tối đa 0,58.
+
+VMLU: 27 câu chung, cả hai model đúng 0,48 (đoán mò 0,25); chỉ Llama đúng 0,22, chỉ gemma đúng 0,22.
+
+#### Nhận xét
+
+- Lợi ích chủ yếu đến từ việc biết loại câu mới lợi bao nhiêu khi gọi Strong, không phải từ xếp hạng câu trong cùng loại.
+- Với tiếng Việt chưa thấy `llama3:8b` hơn `gemma:2b`, nhưng 27 câu quá ít để kết luận. Nếu đúng là không hơn thì thêm dữ liệu cũng không giúp cặp này.
+
+#### Hạn chế và việc tiếp theo
+
+Mô phỏng dùng câu tiếng Anh. Đo hai model trên toàn bộ 1.047 câu VMLU có đáp án trước, rồi mới quyết định viết nguồn dữ liệu mới.
 
 ### 2026-12-29 — Giấu bộ (LOBO): router gần như chỉ hiệu quả với loại câu đã gặp
 

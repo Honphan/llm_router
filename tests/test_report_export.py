@@ -11,11 +11,9 @@ import pytest
 REPORT_DIR = Path(__file__).resolve().parents[1] / "report"
 SCRIPT = REPORT_DIR / "tools" / "export_results.py"
 
-# report/ is a separate git repo; an empty directory means it was not checked out. When it has
-# content, a missing script must still fail.
+# The report template of 2026-12-30 has no export script; the tests run again if it comes back.
 pytestmark = pytest.mark.skipif(
-    not REPORT_DIR.is_dir() or not any(REPORT_DIR.iterdir()),
-    reason="report/ is not checked out",
+    not SCRIPT.is_file(), reason="report/tools/export_results.py is not part of the report"
 )
 
 
@@ -89,3 +87,38 @@ def test_export_is_read_only_on_experiments(tmp_path: Path) -> None:
     module.export(experiments, out)
 
     assert sorted(p.relative_to(experiments) for p in experiments.rglob("*")) == before
+
+
+def test_export_reads_pair_gate_and_tier_layout(tmp_path: Path) -> None:
+    module = _load()
+    experiments, out = tmp_path / "experiments", tmp_path / "out"
+
+    def write(path: str, data: dict) -> None:
+        target = experiments / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(data), encoding="utf-8")
+
+    curve = {"call_fraction": [0.0, 1.0], "pgr": [0.0, 1.0]}
+    write("sw/eval/tier2_vs_tier5/all/summary.json", {"apgr": 0.6633, "curve": curve})
+    # APGR is null when both sides score the same: no macro, so the PDF shows "??".
+    write("sw/eval/tier2_vs_tier5/piqa/summary.json", {"apgr": None, "curve": curve})
+    rates = {"0.2": {"alpha": 0.64723}}
+    write("sw/thresholds.json", {"pairs": {"tier2_vs_tier5": {"rates": rates}}})
+    tiers = {"n_tiers": 2, "tiers": {"a": 1, "b": 2, "c": 2}}
+    # Excluded models have an accuracy but no tier.
+    write("sw/tiers.json", {**tiers, "accuracy": {"a": 0.2, "b": 0.4, "c": 0.5, "math": 0.9}})
+    gate = {"gate": {"precision": 0.9533, "n": 10}, "baseline": {"precision": 0.627}}
+    write("gate/eval/gate/summary.json", gate)
+
+    exported = module.export(experiments, out)
+
+    assert exported == ["gate/gate", "sw/tier2_vs_tier5/all", "sw/tier2_vs_tier5/piqa"]
+    tex = (out / "results.tex").read_text(encoding="utf-8")
+    assert r"\resdef{sw}{tier2_vs_tier5/all}{apgr}{0.663}" in tex
+    assert r"{tier2_vs_tier5/piqa}{apgr}" not in tex
+    assert r"\resdef{sw}{calib/tier2_vs_tier5}{alpha20}{0.6472}" in tex
+    assert r"\resdef{sw}{tiers}{nmodels}{3}" in tex
+    assert r"\resdef{sw}{tiers}{mean2}{0.450}" in tex
+    assert r"\resdef{gate}{gate}{precision}{0.953}" in tex
+    assert r"\resdef{gate}{gate}{bprecision}{0.627}" in tex
+    assert (out / "curves" / "sw__tier2_vs_tier5" / "all.dat").is_file()

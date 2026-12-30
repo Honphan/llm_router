@@ -81,7 +81,7 @@ State trong `experiments/<tên>/router/`: `meta.json` (tham số, embedder, `n_t
 
 ## Thí nghiệm gợi ý
 
-- ~~Quét `gamma`, `top_k` với bge-small~~ (xong 2026-12-29). Còn `tie_policy`, và quét lại với bge-m3.
+- ~~Quét `gamma`, `top_k` với bge-small~~ (xong 2026-12-29). ~~`tie_policy`, quét lại với bge-m3~~ (xong 2026-12-30: giữ `half`; `gamma = 100`, `top_k = 100`).
 - Số tier 3, 5, 7, 10 (`--set data.n_tiers=…`), chọn theo APGR trên val (câu hỏi mở của thiết kế).
 - So với `random` (và `matrix_factorization` khi có) trên cùng cặp, cùng bộ test, cùng seed.
 - Đổi embedder: `bge-m3` so với `bge-small` (tiếng Anh) để đo giá của đa ngữ.

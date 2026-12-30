@@ -1,0 +1,108 @@
+% ==================================================================
+% Phần Việt hóa cho lớp uet-awesome-thesis (file .cls giữ nguyên gốc)
+% ==================================================================
+\usepackage{float,tabularx}
+\usepackage{algorithm,algpseudocode}
+\usepackage{listings}
+\usepackage[most]{tcolorbox}
+\usetikzlibrary{arrows.meta,positioning}
+
+% --- Thuật toán, mã nguồn (chú thích trong code viết không dấu) ---
+\floatname{algorithm}{Thuật toán}
+\algrenewcommand\algorithmicrequire{\textbf{Đầu vào:}}
+\algrenewcommand\algorithmicensure{\textbf{Đầu ra:}}
+\renewcommand{\lstlistingname}{Mã nguồn}
+\lstset{basicstyle=\ttfamily\small,columns=fullflexible,keepspaces=true,frame=single,
+  breaklines=true,showstringspaces=false,keywordstyle=\bfseries,commentstyle=\itshape}
+
+% --- Tránh dòng lẻ đầu/cuối trang, tránh chữ tràn lề ---
+\widowpenalty=10000 \clubpenalty=10000 \raggedbottom
+\setlength{\emergencystretch}{3em}
+
+% --- Phụ lục ---
+\renewcommand{\appendixtocname}{Phụ lục}
+
+% --- Mục cấp 4: lớp gốc in nhầm số của mục cấp 3 ---
+\titleformat{\subsubsection}[runin]{\bfseries}{\thesubsubsection}{1em}{}
+
+% --- Số hình, bảng có ba cấp (3.1.1) nên cần chỗ rộng hơn trong danh mục ---
+\setlength{\cftfignumwidth}{3.2em}
+\setlength{\cfttabnumwidth}{3.2em}
+
+% --- Danh mục có trong mục lục, đúng số trang ---
+\newcommand{\danhmuc}[2]{\clearpage\phantomsection\addcontentsline{toc}{chapter}{#1}#2}
+
+% --- Hộp gợi ý ---
+\newif\ifhiengoiy
+\newtcolorbox{hopgoiy}{breakable,colback=blue!4,colframe=blue!35,boxrule=0.4pt,arc=1pt,
+  left=6pt,right=6pt,top=4pt,bottom=4pt,before skip=8pt,after skip=8pt,
+  fontupper=\small\linespread{1.1}\selectfont}
+\newcommand{\goiy}[1]{\ifhiengoiy\begin{hopgoiy}\textbf{Gợi ý:} #1\end{hopgoiy}\fi}
+
+\makeatletter
+% --- Thông tin bổ sung ---
+\def\@tieudeanh{}\def\@loaitailieu{Báo cáo đồ án}
+\def\@hocphan{}\def\@lophocphan{}\def\@mssv{}\def\@coadvisor{}
+\newcommand{\tieudeanh}[1]{\gdef\@tieudeanh{#1}}
+\newcommand{\loaitailieu}[1]{\gdef\@loaitailieu{#1}}
+\newcommand{\hocphan}[1]{\gdef\@hocphan{#1}}
+\newcommand{\lophocphan}[1]{\gdef\@lophocphan{#1}}
+\newcommand{\mssv}[1]{\gdef\@mssv{#1}}
+\newcommand{\coadvisor}[1]{\gdef\@coadvisor{#1}}
+\newcommand{\neuco}[2]{\ifx#1\@empty\else#2\fi}
+
+% --- Khung bìa: kích thước giống lớp gốc ---
+\newcommand{\khungbia}{%
+  \begin{tikzpicture}[overlay,remember picture]
+    \draw[line width=1.5mm] ($(current page.north west)+(2.2cm,-2.2cm)$)
+      rectangle ($(current page.south east)+(-2.2cm,2.2cm)$);
+    \draw[line width=0.5mm] ($(current page.north west)+(2.4cm,-2.4cm)$)
+      rectangle ($(current page.south east)+(-2.4cm,2.4cm)$);
+  \end{tikzpicture}\par}
+\newenvironment{trangbia}{%
+  \newgeometry{left=3cm,right=3cm,top=2.8cm,bottom=3cm}\singlespacing\thispagestyle{empty}%
+  \setlength{\parskip}{0pt}\setlength{\parindent}{0pt}\khungbia\centering\bfseries}
+  {\clearpage\restoregeometry}
+
+\newcommand{\bia}{\begin{trangbia}
+  {\fontsize{13}{18}\selectfont\MakeUppercase{\@university}\par}
+  \vspace{0.9cm}\includegraphics[height=2.8cm]{UET_logo.png}\par
+  \vspace{0.9cm}{\fontsize{14}{18}\selectfont\@author\par}
+  \vspace{1.9cm}{\fontsize{18}{25}\selectfont\MakeUppercase{\@title}\par}
+  \vspace{2.4cm}{\fontsize{15}{20}\selectfont\MakeUppercase{\@loaitailieu}\par}
+  \vspace{0.3cm}{\fontsize{14}{20}\selectfont
+    \neuco{\@hocphan}{Học phần: \@hocphan\par}Ngành: \@major\par}
+  \vfill{\fontsize{12}{15}\selectfont\@universitycity, \@degreeyear\par}
+\end{trangbia}}
+
+\newcommand{\phubia}{\begin{trangbia}
+  {\fontsize{13}{18}\selectfont\MakeUppercase{\@university}\par}
+  \vspace{1.9cm}{\fontsize{14}{18}\selectfont\@author\par}
+  \vspace{2cm}{\fontsize{18}{25}\selectfont\MakeUppercase{\@title}\par}
+  \vspace{2.2cm}{\fontsize{15}{20}\selectfont\MakeUppercase{\@loaitailieu}\par}
+  \vspace{0.3cm}{\fontsize{14}{20}\selectfont Ngành: \@major\par}
+  \vspace{2cm}{\raggedright\fontsize{13}{22}\selectfont
+    Cán bộ hướng dẫn: \@advisor\par
+    \neuco{\@coadvisor}{Cán bộ đồng hướng dẫn: \@coadvisor\par}
+    \neuco{\@mssv}{Mã số sinh viên: \@mssv\par}
+    \neuco{\@lophocphan}{Lớp học phần: \@lophocphan\par}}
+  \vfill{\fontsize{12}{15}\selectfont\@universitycity, \@degreeyear\par}
+\end{trangbia}}
+
+% --- Ô ký tên: \chuky{chức danh}{họ tên} ---
+\newcommand{\chuky}[2]{\par\vspace{1cm}\noindent\hfill
+  \begin{minipage}{0.55\linewidth}\centering\singlespacing
+  \textit{\@universitycity, ngày \ldots\ tháng \ldots\ năm \@degreeyear}\\[4pt]
+  \textbf{#1}\\[2.2cm]#2\end{minipage}\par\clearpage}
+\newcommand{\chukysinhvien}{\chuky{Sinh viên thực hiện}{\@author}}
+\newcommand{\chukygiangvien}{\chuky{Cán bộ hướng dẫn}{\@advisor}}
+
+% --- Trang tóm tắt: \trangtomtat{nhãn GVHD}{tên đề tài}{tiêu đề}{nội dung} ---
+\newcommand{\trangtomtat}[4]{\clearpage\phantomsection\addcontentsline{toc}{chapter}{#3}%
+  \pagestyle{fancy}\fancyhf{}\lhead{#1: \@advisor}\rhead{\@author}\cfoot{\thepage}%
+  \renewcommand{\headrulewidth}{0pt}%
+  \begin{center}{\Large\textcolor{Crimson}{\textit{#2}}\par}\vspace{12pt}{\bfseries #3\par}\end{center}
+  #4\clearpage\pagestyle{plain}}
+\newcommand{\tomtatviet}[1]{\trangtomtat{Cán bộ hướng dẫn}{\@title}{Tóm tắt}{#1}}
+\newcommand{\tomtatanh}[1]{\trangtomtat{Supervisor}{\@tieudeanh}{Abstract}{#1}}
+\makeatother

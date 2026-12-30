@@ -1,0 +1,21 @@
+% Từ viết tắt: \newacronym{khóa}{viết tắt}{nghĩa}. Danh mục tự sắp xếp theo chữ cái.
+\setupglossaries{nogroupskip}
+\setglossarystyle{long}
+\setlength{\glsdescwidth}{0.82\linewidth}
+\renewcommand{\glspostdescription}{}
+
+\newacronym{api}{API}{Application Programming Interface (giao diện lập trình ứng dụng)}
+\newacronym{apgr}{APGR}{Average Performance Gap Recovered (mức thu hồi khoảng cách chất lượng trung bình)}
+\newacronym{cpt}{CPT}{Call-Performance Threshold (tỉ lệ gọi mô hình mạnh nhỏ nhất để đạt một mức PGR)}
+\newacronym{llm}{LLM}{Large Language Model (mô hình ngôn ngữ lớn)}
+\newacronym{mf}{MF}{Matrix Factorization (phân rã ma trận)}
+\newacronym{pgr}{PGR}{Performance Gap Recovered (mức thu hồi khoảng cách chất lượng)}
+\newacronym{sw}{SW}{Similarity-Weighted Ranking (xếp hạng có trọng số theo độ tương đồng)}
+
+% Ký hiệu toán: hiện theo thứ tự khai báo
+\newglossary[nlg]{notation}{not}{ntn}{Danh mục ký hiệu}
+\newglossaryentry{kh:alpha}{type=notation,name={\ensuremath{\alpha}},description={ngưỡng định tuyến sang Strong}}
+\newglossaryentry{kh:tau}{type=notation,name={\ensuremath{\tau}},description={ngưỡng của cổng toán}}
+\newglossaryentry{kh:pq}{type=notation,name={\ensuremath{P(q)}},description={xác suất Strong thắng Small với câu hỏi $q$}}
+\newglossaryentry{kh:theta}{type=notation,name={\ensuremath{\theta}},description={điểm của một mức năng lực}}
+\newglossaryentry{kh:r}{type=notation,name={\ensuremath{r(\cdot)}},description={chất lượng trả lời trung bình}}

@@ -14,3 +14,4 @@ Một file một quyết định, đánh số tăng dần. Tạo bằng `/log-de
 | [0008](0008-router-api-and-ui.md) | Router API FastAPI + SQLite và UI Streamlit (bản tối thiểu), key mã hoá Fernet | chấp nhận |
 | [0009](0009-sweep-on-val.md) | Lệnh `sweep`: chọn siêu tham số của router trên val | chấp nhận |
 | [0010](0010-drop-logreg-baseline.md) | Mốc bắt buộc của router chỉ còn `random`; so tiếp với Matrix Factorization | chấp nhận |
+| [0011](0011-keep-five-tiers.md) | Giữ 5 tier: 3 tier gộp mất nhiều cặp model, 7 và 10 tier gần như không hơn | chấp nhận |

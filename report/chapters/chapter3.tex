@@ -1,0 +1,73 @@
+\chapter{Thiết kế hệ thống}
+\label{chap:thietke}
+
+\section{Kiến trúc tổng thể}
+Hình~\ref{fig:luong} mô tả luồng xử lý một câu hỏi khi cả ba vai trò đều có mô hình. Mỗi câu hỏi chỉ gọi đúng một mô hình.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\small,>=Latex,node distance=6mm and 7mm,
+  o/.style={draw,rounded corners=2pt,align=center,minimum height=11mm,inner sep=5pt},
+  m/.style={o,fill=black!7}]
+  \node[o] (q) {Câu hỏi};
+  \node[o,right=of q] (e) {Embedding\\bge-m3};
+  \node[o,right=of e] (g) {Cổng toán\\$p \ge \tau$?};
+  \node[o,right=14mm of g] (r) {Router dễ/khó\\$P \ge \alpha$?};
+  \node[m,below=13mm of g] (ma) {Math};
+  \node[m,below=13mm of r,xshift=-11mm] (s) {Small};
+  \node[m,below=13mm of r,xshift=11mm] (st) {Strong};
+  \draw[->] (q)--(e); \draw[->] (e)--(g);
+  \draw[->] (g)--node[above]{không}(r);
+  \draw[->] (g)--node[left]{có}(ma);
+  \draw[->] (r.south -| s)--node[left]{không}(s);
+  \draw[->] (r.south -| st)--node[right]{có}(st);
+\end{tikzpicture}
+\caption{Luồng định tuyến một câu hỏi}
+\label{fig:luong}
+\end{figure}
+
+\section{Chế độ hoạt động}
+Mỗi thành phần tự bật khi đủ vai trò nó cần, như trong Bảng~\ref{tab:chedo}.
+
+\begin{table}[H]
+\centering\small
+\caption{Hành vi theo số vai trò đã có mô hình}
+\label{tab:chedo}
+\begin{tabularx}{\textwidth}{@{}lccX@{}}
+\toprule
+\textbf{Vai trò đã có} & \textbf{Cổng toán} & \textbf{Router} & \textbf{Hành vi} \\ \midrule
+Một mô hình & tắt & tắt & Mọi câu vào mô hình đó \\
+Math và một mô hình chung & bật & tắt & Câu toán vào Math, còn lại vào mô hình chung \\
+Small và Strong & tắt & bật & Mọi câu qua bộ định tuyến dễ/khó \\
+Cả ba vai trò & bật & bật & Câu toán vào Math, câu khác qua bộ định tuyến \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Thuật toán định tuyến}
+Bộ định tuyến ước lượng xác suất Strong thắng Small cho câu hỏi $q$:
+\begin{equation}
+P(q) = \sigma\left(\theta_{\text{strong}}(q) - \theta_{\text{small}}(q)\right)
+\end{equation}
+trong đó $\theta$ là điểm của mức năng lực tương ứng. Các bước chọn vai trò được nêu ở Thuật toán~\ref{alg:dinhtuyen}.
+
+\begin{algorithm}[H]
+\caption{Chọn vai trò cho một câu hỏi}
+\label{alg:dinhtuyen}
+\begin{algorithmic}[1]
+\Require câu hỏi $q$, ngưỡng cổng toán $\tau$, ngưỡng định tuyến $\alpha$
+\Ensure vai trò được chọn
+\If{$p(q) \ge \tau$}
+  \State \Return Math
+\EndIf
+\State $P \gets \sigma(\theta_{\text{strong}}(q) - \theta_{\text{small}}(q))$
+\If{$P \ge \alpha$}
+  \State \Return Strong
+\Else
+  \State \Return Small
+\EndIf
+\end{algorithmic}
+\end{algorithm}
+
+\section{Thiết kế dữ liệu và API}
+\goiy{Bảng các endpoint và các bảng SQLite. Mỗi lựa chọn thiết kế nên kèm lý do và phương án đã loại.}

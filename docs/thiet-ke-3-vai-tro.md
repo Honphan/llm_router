@@ -287,7 +287,7 @@ Rủi ro lớn nhất là nhãn từ dữ liệu công khai lệch với model t
 
 - [ ] Chốt chỉ số thành công (90% chất lượng Strong với ≤ 50% lượt gọi Strong là đề xuất).
 - [ ] Chọn bộ model chính: phương án họ Llama (8B/70B qua API miễn phí) hay model khác.
-- [ ] Chọn số tier bằng thí nghiệm: chia thang thành 3, 5, 7, 10 mức; với mỗi mức, train SW và MF rồi đo APGR trên tập val; chọn mức có APGR cao nhất (ngang nhau thì chọn ít mức hơn). Loại các mức làm Small và Strong rơi vào cùng một tier.
+- [ ] Chọn số tier bằng thí nghiệm: chia thang thành 3, 5, 7, 10 mức; với mỗi mức, train SW và MF rồi đo APGR trên tập val; chọn mức có APGR cao nhất (ngang nhau thì chọn ít mức hơn). Loại các mức làm Small và Strong rơi vào cùng một tier. *2026-12-30: đã thử với SW, giữ 5 (ADR 0011); còn thử với MF.*
 - [ ] Có cho câu toán khó leo thang lên Strong khi đủ 3 vai trò không (v1 hiện: không).
 - [ ] Oracle A1 có tạo được máy ở vùng gần không; nếu không, dùng EC2 free tier chỉ cho router.
 

@@ -1,0 +1,8 @@
+# latexmk                    build main.tex into build/main.pdf
+# latexmk -pvc -view=none    rebuild on every save
+# latexmk -c                 clean auxiliary files (-C also removes the PDF)
+$pdf_mode = 5;   # XeLaTeX
+$xelatex = 'xelatex -interaction=nonstopmode -file-line-error -synctex=1 %O %S';
+$out_dir = 'build';
+$clean_ext = 'pdfsync';
+@default_files = ('main.tex');   # viethoa.tex and thongtin.tex are not standalone

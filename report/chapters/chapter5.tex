@@ -1,0 +1,29 @@
+\chapter{Thực nghiệm và đánh giá}
+\label{chap:danhgia}
+
+\section{Dữ liệu}
+\goiy{Nguồn, số câu, cách chia train/val/test, cách loại câu trùng, tập nào dùng để chọn ngưỡng.}
+Bộ định tuyến được huấn luyện trên EmbedLLM~\cite{embedllm}, gồm nhãn đúng/sai của 112 mô hình trên 36.054 câu hỏi. Dữ liệu được chia theo câu hỏi; câu kiểm thử quá giống câu huấn luyện bị loại.
+
+\section{Thiết lập}
+\goiy{Tên mô hình, mức lượng tử, phần cứng, siêu tham số và các mốc so sánh: đủ để người khác chạy lại.}
+
+\section{Kết quả}
+Bảng~\ref{tab:ketqua} so sánh các phương pháp trên tập kiểm thử. [Điền số liệu sau khi đo.]
+
+\begin{table}[H]
+\centering\small
+\caption{So sánh các phương pháp định tuyến}
+\label{tab:ketqua}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Phương pháp} & \textbf{CPT(50\%)} & \textbf{CPT(80\%)} & \textbf{APGR} & \textbf{Chi phí/câu} \\ \midrule
+Ngẫu nhiên & -- & -- & -- & -- \\
+Logistic regression & -- & -- & -- & -- \\
+SW Ranking & -- & -- & -- & -- \\
+Matrix Factorization & -- & -- & -- & -- \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\section{Thảo luận}
+\goiy{Giải thích vì sao có kết quả đó, phân tích vài câu bị gửi nhầm, nêu giới hạn của phép đo và đối chiếu lại từng mục tiêu ở Chương 1.}

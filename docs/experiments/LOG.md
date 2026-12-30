@@ -22,6 +22,35 @@ Từ 2026-12-10: router 3 vai trò theo tier, dữ liệu EmbedLLM, benchmark l�
 bộ gốc. Trước đó: cặp gpt-4-1106-preview (mạnh) / mixtral-8x7b-instruct-v0.1 (yếu), dữ liệu Arena/judge.
 Random là trung bình ± CI 95% trên 20 seed, cùng benchmark đã lọc nhiễm chéo.
 
+### 2026-12-30 — Đo tiếng Việt trên hai model đang host: Strong hơn Small, router bge-small bỏ qua Strong
+
+- **Vấn đề của bước trước.** Chưa biết `llama3:8b` có hơn `gemma:2b` ở tiếng Việt không, và chưa có tập tiếng Việt có nhãn.
+- **Cách giải quyết.** Cho hai model trả lời 1.047 câu VMLU có đáp án, rồi chấm router trên 966 câu không phải toán (tính ngoài CLI).
+- **Kết quả.** `llama3:8b` đúng 0,532, `gemma:2b` đúng 0,347. APGR tier 4/1: bge-small 0,558, bge-m3 0,576, random 0,497. Thanh trượt 25% gửi
+  0,1% câu tiếng Việt lên Strong với bge-small, 48% với bge-m3 (đúng 0,348 so với 0,454). Thêm gần 800 câu VMLU không sửa được bge-small;
+  với bge-m3 APGR từ 0,577 lên 0,602 nhưng CI của mức tăng còn chứa 0.
+- **Vấn đề còn lại.** App đã chuyển sang bge-m3 cùng ngày, nhưng thanh trượt vẫn lệch với câu kiểu đề thi, cả tiếng Anh lẫn tiếng Việt; VMLU là đề thi, chưa phải câu chat.
+- **Chi tiết.** [`log/sw_ranking.md`](log/sw_ranking.md).
+
+### 2026-12-30 — bge-m3: tốt hơn với loại câu đã gặp, chưa giải được loại câu mới
+
+- **Vấn đề của bước trước.** bge-small chỉ cho tiếng Anh, câu toán tiếng Việt lọt khỏi cổng, và SW mất phần lớn lợi thế với loại câu mới.
+- **Cách giải quyết.** Embed lại toàn bộ bằng bge-m3, quét lại (`gamma = 100`, `top_k = 100`), đo test, cổng toán và giấu bộ.
+- **Kết quả.** Trên 3.130 câu chung, APGR tăng 0,019–0,023 ở 3 cặp tier; Llama-3 70B/8B +0,017 nhưng CI chứa 0. Cổng toán recall 0,992
+  (bge-small 0,979), precision 0,948 (0,953). Giấu bộ: 0,584 / 0,529 / 0,502 / 0,529 so với 0,549 / 0,534 / 0,524 / 0,503 của bge-small.
+- **Vấn đề còn lại.** Đổi embedder không đủ cho loại câu mới. Chưa có tập tiếng Việt có nhãn. App vẫn dùng bge-small.
+- **Chi tiết.** [`log/sw_ranking.md`](log/sw_ranking.md), [`log/math_gate.md`](log/math_gate.md).
+
+### 2026-12-30 — Lần đầu chạy app với 3 model thật (Ollama, CPU)
+
+- **Vấn đề của bước trước.** App đã có đủ API và UI nhưng chưa gọi được model nào vì máy không có Ollama.
+- **Cách giải quyết.** Cài Ollama trên máy cá nhân (RAM 32 GB, không GPU): Math `qwen2-math:7b`, Small `gemma:2b` (tier 1), Strong
+  `llama3:8b` (tier 4), dùng router `sw_ranking_tuned_small`.
+- **Kết quả.** Cả 3 model cùng nằm trong RAM (12,4 GB), 9–26 token/giây. 10/10 câu thử có câu trả lời, cả ba nhánh và dự phòng hoạt động.
+- **Vấn đề còn lại.** Vài câu bị định tuyến không hợp lý, câu toán tiếng Việt lọt khỏi cổng toán. Chưa đưa tập test qua API;
+  Strong mới là tier 4.
+- **Chi tiết.** [`log/khung.md`](log/khung.md).
+
 ### 2026-12-29 — Giấu bộ: SW Ranking mất phần lớn lợi thế với loại câu mới, cổng toán vẫn dùng được
 
 - **Vấn đề của bước trước.** Test cùng 10 bộ với train (vấn đề E, H, I), nên chưa biết APGR 0,60–0,70 đến từ nhận ra câu khó hay
@@ -189,6 +218,9 @@ gpt-4 / Mixtral, Arena/judge); dữ liệu và thư mục `experiments/` của c
 
 | Ngày | Thí nghiệm | Router | Dữ liệu fit | Benchmark | APGR | CPT(50%) | CPT(80%) | Bài báo (APGR) | Nhận xét | Log riêng |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-30 | sw_ranking_tuned_m3_lobo_* (10 lần), gộp ngoài CLI | sw_ranking, bge-m3, `gamma = 100`, `top_k = 100` | EmbedLLM train trừ bộ bị giấu | EmbedLLM test, 3.130 câu chung với bge-small, mỗi câu chấm khi bộ của nó bị giấu; tier 5 / tier 2 | 0,529 [0,514, 0,545] (random 0,502) | 44,4% (random 49,8%) | 74,8% (random 79,9%) | — | bge-small 0,534. Tier 4/1: 0,584; tier 5/3: 0,502; Llama-3 70B/8B: 0,529 | [sw_ranking, 2026-12-30](log/sw_ranking.md) |
+| 2026-12-30 | sw_ranking_tuned_m3 | sw_ranking, bge-m3, `gamma = 100`, `top_k = 100` (chọn trên val) | EmbedLLM train: 28.502 câu, 5 tier | EmbedLLM test, all 3.317 câu (loại 114); tier 5 / tier 2 | 0,679 (random 0,500) | 29,6% (random 49,8%) | 52,4% (random 79,9%) | — | Trên 3.130 câu chung hơn bge-small +0,021 [+0,012, +0,028]. Tier 4/1: 0,721; tier 5/3: 0,682 | [sw_ranking, 2026-12-30](log/sw_ranking.md) |
+| 2026-12-30 | sw_ranking_tuned_m3 | như trên | như trên | EmbedLLM test, all 3.317 câu; Llama-3-70B-I / 8B-I | 0,623 (random 0,501) | 37,2% (random 49,2%) | 60,9% (random 79,8%) | — | Hơn bge-small chưa chắc: +0,017 [−0,009, +0,040] | [sw_ranking, 2026-12-30](log/sw_ranking.md) |
 | 2026-12-29 | sw_ranking_tuned_small_lobo_* (10 lần, `--set data.holdout_groups=[<bộ>]`), gộp ngoài CLI | sw_ranking, bge-small, `gamma = 1e4`, `top_k = 100` | EmbedLLM train trừ bộ bị giấu | EmbedLLM test, all 3.134 câu, mỗi câu chấm khi bộ của nó bị giấu; tier 5 / tier 2 | 0,535 [0,518, 0,550] (random 0,499) | 44,7% (random 50,2%) | 74,4% (random 80,1%) | — | Không giấu: 0,663. Tier 4/1: 0,549; tier 5/3: 0,525; Llama-3 70B/8B: 0,503 (≈ random) | [sw_ranking, 2026-12-29](log/sw_ranking.md) |
 | 2026-12-29 | sw_ranking_tuned_small | sw_ranking, bge-small, `gamma = 1e4`, `top_k = 100` (chọn trên val) | EmbedLLM train: 28.502 câu, 710.176 dòng trận, 5 tier | EmbedLLM test, all 3.134 câu (loại 297); tier 5 / tier 2 | 0,663 (random 0,499 ± 0,004) | 30,5% (random 50,2%) | 55,5% (random 80,1%) | — | Hơn mặc định +0,026 [+0,017, +0,035]. Tier 4/1: 0,696 (mặc định 0,671); tier 5/3: 0,664 (0,625) | [sw_ranking, 2026-12-29](log/sw_ranking.md) |
 | 2026-12-29 | sw_ranking_tuned_small | như trên | như trên | EmbedLLM test, all 3.134 câu; Llama-3-70B-I / 8B-I | 0,597 (random 0,499 ± 0,010) | 40,4% (random 49,7%) | 65,2% (random 79,7%) | — | So với mặc định (0,579) chưa chắc: +0,018 [−0,008, +0,046]; CPT(50%) xấu đi | [sw_ranking, 2026-12-29](log/sw_ranking.md) |
@@ -229,7 +261,7 @@ Khung 3 vai trò (từ 2026-12-10):
   20/50/80% Strong từ 0,6005 / 0,5978 / 0,5950 thành 0,6472 / 0,5953 / 0,5246). Phải quét lại khi đổi embedder.
 - **C. Ngưỡng nhiễm chéo 0,95 (vấn đề 5 cũ)**: toàn bộ dữ liệu với bge-small loại 297 / 3.431 câu test (8,7%)
   và 280 câu val (smoke: 2,5%). Chưa xem câu bị loại thuộc bộ nào, có phải bản sao gần thật hay không.
-- **D. Số tier** 3/5/7/10 chưa chọn (câu hỏi mở của thiết kế).
+- **D. ~~Số tier~~**: giữ 5 (2026-12-30, ADR 0011, [`log/khung.md`](log/khung.md)); xem lại khi có Matrix Factorization.
 - **F. SW kém logreg có ý nghĩa** (2026-12-13): −0,011 đến −0,013 APGR ở cả 4 cặp, CI 95% không chứa 0. Đây là
   số của SW mặc định. Từ 2026-12-29 `logreg` không còn là mốc (ADR 0010); chưa so lại với SW đã tinh chỉnh.
 - **G. ~~Cặp tier kề nhau ≈ random~~** (smoke): trên toàn bộ dữ liệu SW 0,579 so với random 0,499 ± 0,010 ở

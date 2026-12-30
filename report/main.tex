@@ -1,0 +1,54 @@
+% !TeX program = xelatex
+\documentclass[vi]{uet-awesome-thesis}
+\input{viethoa}
+\input{thongtin}
+\input{frontmatter/kyhieu}
+\makenoidxglossaries
+
+\hiengoiytrue        % đổi thành \hiengoiyfalse trước khi nộp để ẩn các hộp gợi ý
+
+% Muốn dùng Times New Roman thay cho phông mặc định thì bỏ dấu % ở dòng dưới:
+% \setmainfont{Times New Roman}
+
+\begin{document}
+
+% ----- Bìa -----
+\hypersetup{pageanchor=false}
+\bia
+\phubia
+
+% ----- Phần đầu: trang nào không cần thì thêm % ở đầu dòng -----
+\hypersetup{pageanchor=true}
+\pagenumbering{roman}
+\input{frontmatter/camdoan}
+\input{frontmatter/xacnhan}
+\input{frontmatter/camon}
+\input{frontmatter/tomtat-vi}
+\input{frontmatter/tomtat-en}
+
+\tableofcontents
+\danhmuc{\listfigurename}{\listoffigures}
+\danhmuc{\listtablename}{\listoftables}
+\glsaddall
+\printnoidxglossary[type=\acronymtype,title={Danh mục từ viết tắt},nonumberlist,nogroupskip]
+\printnoidxglossary[type=notation,title={Danh mục ký hiệu},nonumberlist,nogroupskip,sort=def]
+
+% ----- Nội dung -----
+\clearpage\pagenumbering{arabic}
+\input{chapters/chapter1}
+\input{chapters/chapter2}
+\input{chapters/chapter3}
+\input{chapters/chapter4}
+\input{chapters/chapter5}
+\input{chapters/chapter6}
+
+% ----- Tài liệu tham khảo và phụ lục -----
+\clearpage\phantomsection\addcontentsline{toc}{chapter}{\bibname}
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\begin{appendices}
+\input{chapters/appendixA}
+\end{appendices}
+
+\end{document}

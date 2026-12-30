@@ -1,0 +1,23 @@
+\chapter{Cơ sở lý thuyết}
+\label{chap:coso}
+
+\goiy{Chỉ trình bày kiến thức mà các chương sau dùng đến. Ký hiệu mới thì khai báo thêm trong frontmatter/kyhieu.tex.}
+
+\section{Các độ đo}
+Gọi $r(\cdot)$ là chất lượng trả lời trung bình, $M_s$ và $M_w$ là mô hình mạnh và mô hình yếu, $R_\alpha$ là bộ định tuyến với ngưỡng $\alpha$. Mức thu hồi khoảng cách chất lượng~\cite{routellm} được tính bằng:
+\begin{equation}
+\text{PGR}(R_\alpha) = \frac{r(R_\alpha) - r(M_w)}{r(M_s) - r(M_w)}
+\label{eq:pgr}
+\end{equation}
+
+APGR là trung bình của công thức (\ref{eq:pgr}) trên các mức tỉ lệ gọi mô hình mạnh. CPT($x$\%) là tỉ lệ gọi mô hình mạnh nhỏ nhất để đạt PGR bằng $x$\%.
+
+\section{Các phương pháp định tuyến}
+\subsection{Similarity-Weighted Ranking}
+Phương pháp này ước lượng năng lực của từng mức bằng mô hình Bradley--Terry, trong đó các trận đấu có câu hỏi giống câu đang xét được gán trọng số cao hơn. Phương pháp không cần huấn luyện trước.
+
+\subsection{Matrix Factorization}
+Phương pháp này học một vectơ cho mỗi mức năng lực, rồi kết hợp với vectơ của câu hỏi để dự đoán mức nào thắng.
+
+\section{Công trình liên quan}
+\goiy{So sánh theo tiêu chí, không liệt kê từng bài. Kết thúc bằng khoảng trống mà đề tài giải quyết.}

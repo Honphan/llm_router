@@ -44,9 +44,10 @@ Thêm gói Python: sửa `pyproject.toml` rồi `uv pip install -e ".[...]"`. Kh
 - `docs/experiments/log/<router>.md` — log riêng từng thuật toán (cả `math_gate.md`); `log/khung.md` — phần dùng chung
 - `docs/decisions/` — nhật ký quyết định (ADR); `docs/experiments/<router>.md` — giải thích từng thuật toán
 - `report/` — khóa luận LaTeX; `report/common/` — style, `refs.bib`, số liệu do `report/tools/export_results.py`
-  sinh từ `experiments/` (dùng `\res{exp}{bench}{key}`, không gõ số tay). Chưa cập nhật theo khung 3 vai trò.
+  sinh từ `experiments/` (dùng `\res{exp}{<cặp>/<bộ>}{key}`, không gõ số tay). Theo khung 3 vai trò; chỗ chưa viết đánh dấu `\TODO`.
 - `progress-report/<router>.tex` — báo cáo tiến độ từng thuật toán; khuôn `_template.tex`
-- Build: `report/build.ps1 [-Watch] [-Only 04_sw_ranking] [-Draft] [-Export]`, `progress-report/build.ps1 [-Doc sw_ranking]`
+- Build (pdfLaTeX + biber qua `latexmkrc`): `cd report && latexmk` (`-pvc -view=none` để tự build lại; một chương: bỏ chú thích
+  `\includeonly` trong `main.tex`), `cd progress-report && latexmk sw_ranking.tex`; cập nhật số: `python report/tools/export_results.py`
 
 ## Bất biến (không phá vỡ)
 

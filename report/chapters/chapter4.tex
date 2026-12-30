@@ -1,0 +1,19 @@
+\chapter{Cài đặt}
+\label{chap:caidat}
+
+\section{Công nghệ sử dụng}
+Router API viết bằng FastAPI và giữ cùng định dạng với API của OpenAI. Giao diện dùng Streamlit, dữ liệu lưu trong SQLite. Câu hỏi được biểu diễn bằng mô hình bge-m3 chạy trên CPU.
+
+\section{Hàm chọn vai trò}
+Mã nguồn~\ref{lst:route} là phần lõi của bước quyết định.
+
+\begin{lstlisting}[language=Python,caption={Hàm chọn vai trò},label={lst:route}]
+def choose_role(p_math, p_strong, tau, alpha):
+    """Return the role that should answer the query."""
+    if p_math >= tau:
+        return "math"
+    return "strong" if p_strong >= alpha else "small"
+\end{lstlisting}
+
+\section{Giao diện người dùng}
+\goiy{Lưu ảnh chụp màn hình vào thư mục figures rồi chèn theo mẫu của Hình~\ref{fig:luong}, thay khối tikzpicture bằng lệnh includegraphics.}
