@@ -1,0 +1,19 @@
+# Learning rate x batch size x training length for MF with bge-m3, scored on val only (ADR 0009).
+# The three are swept together: lr and batch_size decide how many epochs the fit needs.
+# weight_decay is the winner of matrix_factorization_embedllm_sweep.yaml (2026-12-31).
+#   python -m llmrouter sweep --config configs/experiments/matrix_factorization_embedllm_lr_sweep.yaml
+include:
+  - matrix_factorization_embedllm.yaml
+
+name: matrix_factorization_lr_sweep_m3
+
+router:
+  params:
+    weight_decay: 1.0e-6
+
+sweep:
+  # The setting in use (lr 3e-4, batch 64) comes first: it wins ties.
+  grid:
+    batch_size: [64, 256, 1024]
+    lr: [3.0e-4, 1.0e-4, 1.0e-3, 3.0e-3]
+    epochs: [10, 30, 100, 300]

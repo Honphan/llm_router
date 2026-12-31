@@ -22,6 +22,28 @@ Từ 2026-12-10: router 3 vai trò theo tier, dữ liệu EmbedLLM, benchmark l�
 bộ gốc. Trước đó: cặp gpt-4-1106-preview (mạnh) / mixtral-8x7b-instruct-v0.1 (yếu), dữ liệu Arena/judge.
 Random là trung bình ± CI 95% trên 20 seed, cùng benchmark đã lọc nhiễm chéo.
 
+### 2026-12-31 — Đo chi phí và chất lượng trên câu chat: SW tiết kiệm được, nhưng chưa hơn chọn ngẫu nhiên
+
+- **Vấn đề của bước trước.** Chưa có số đo chi phí, độ trễ khi chạy thật, và chưa biết router có ích với câu chat không.
+- **Cách giải quyết.** 100 câu chat (OpenAssistant, 35 Việt, 65 Anh) qua `gemma:2b` và `llama3:8b` trên CPU; so router với gửi hết Strong và với
+  chọn ngẫu nhiên cùng tỉ lệ; chấm mù 1–5 bằng LLM. Tính ngoài CLI.
+- **Kết quả.** Mức 50% (thật 53% Strong): giảm 33% thời gian máy, 42% tiền API (giá minh hoạ), còn 85% điểm của Strong; ngẫu nhiên giảm 36% / 44%
+  và còn 84%. APGR 0,491 [0,43, 0,54], random 0,50. Trên 3.964 câu trắc nghiệm tiếng Việt, cũng 53% Strong: router giữ 96% độ đúng của Strong, ngẫu nhiên 86%.
+- **Vấn đề còn lại.** Dữ liệu fit chưa có câu chat; mới 100 câu và một người chấm là LLM.
+- **Chi tiết.** [`log/sw_ranking.md`](log/sw_ranking.md), mục 2026-12-31.
+
+### 2026-12-31 — Matrix Factorization theo tier: hơn random, chưa hơn SW Ranking tinh chỉnh
+
+- **Vấn đề của bước trước.** SW dùng cosine cố định, không học được chiều nào của embedding cho biết câu khó; ADR 0010 cần MF để so sánh.
+- **Cách giải quyết.** Cài MF với 5 vector tier (giữ giao diện `Router`), bge-m3, toàn bộ EmbedLLM; quét 23 điểm trên val, đo điểm
+  thắng (100 epoch, không nhiễu, `weight_decay = 1e-6`) trên test, kèm 5 lần khởi tạo.
+- **Kết quả.** Test 3.317 câu, APGR 0,715 / 0,666 / 0,665 / 0,636 (tier 4/1, 5/2, 5/3, Llama-3 70B/8B); SW tinh chỉnh 0,721 / 0,679 /
+  0,682 / 0,623; random ≈ 0,50. MF kém SW ở tier 5/2 (−0,013) và 5/3 (−0,017); hai cặp kia CI chứa 0. Dao động do khởi tạo ≤ 0,002.
+  Quét thêm `lr`, `batch_size`, `dim` (82 điểm, chọn `lr = 1e-2`, 30 epoch): val +0,0018, test không đổi (0,713 / 0,665 / 0,667 / 0,635).
+- **Vấn đề còn lại.** Bản theo tier chỉ là hàm tuyến tính của embedding. Giấu bộ (gộp 3.130 câu, tính ngoài CLI): MF 0,541 / 0,520 / 0,499 / 0,554,
+  SW 0,584 / 0,529 / 0,502 / 0,529; đổi thuật toán không giải được loại câu mới. Chưa thử vector theo từng model.
+- **Chi tiết.** [`log/matrix_factorization.md`](log/matrix_factorization.md).
+
 ### 2026-12-30 — Đo tiếng Việt trên hai model đang host: Strong hơn Small, router bge-small bỏ qua Strong
 
 - **Vấn đề của bước trước.** Chưa biết `llama3:8b` có hơn `gemma:2b` ở tiếng Việt không, và chưa có tập tiếng Việt có nhãn.
@@ -218,6 +240,11 @@ gpt-4 / Mixtral, Arena/judge); dữ liệu và thư mục `experiments/` của c
 
 | Ngày | Thí nghiệm | Router | Dữ liệu fit | Benchmark | APGR | CPT(50%) | CPT(80%) | Bài báo (APGR) | Nhận xét | Log riêng |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-31 | matrix_factorization_tuned_m3_v2_lobo_* (10 lần), gộp ngoài CLI | matrix_factorization, bge-m3, `lr = 1e-2`, 30 epoch | EmbedLLM train trừ bộ bị giấu | EmbedLLM test, 3.130 câu, mỗi câu chấm khi bộ của nó bị giấu; tier 5 / tier 2 | 0,520 [0,505, 0,536] (random 0,498) | 46,4% (random 50,3%) | 74,5% (random 80,2%) | — | SW 0,529, hiệu CI chứa 0. Tier 4/1: 0,541 (kém SW −0,043); tier 5/3: 0,499; Llama-3 70B/8B: 0,554 | [matrix_factorization, 2026-12-31](log/matrix_factorization.md) |
+| 2026-12-31 | matrix_factorization_tuned_m3_v2 | matrix_factorization, bge-m3, `lr = 1e-2`, 30 epoch (chọn trên val) | EmbedLLM train: 28.502 câu, 5 tier | EmbedLLM test, all 3.317 câu (loại 114); tier 5 / tier 2 | 0,665 (random 0,500) | 31,2% (random 49,8%) | 52,8% (random 79,9%) | — | Ngang bản trước; kém SW tinh chỉnh −0,014 [−0,023, −0,004]. Tier 4/1: 0,713; tier 5/3: 0,667; Llama-3 70B/8B: 0,635 | [matrix_factorization, 2026-12-31](log/matrix_factorization.md) |
+| 2026-12-31 | matrix_factorization_tuned_m3 | matrix_factorization, bge-m3, 100 epoch, `weight_decay = 1e-6` (chọn trên val) | EmbedLLM train: 28.502 câu, 5 tier | EmbedLLM test, all 3.317 câu (loại 114); tier 5 / tier 2 | 0,666 (random 0,500) | 30,8% (random 49,8%) | 52,8% (random 79,9%) | — | Kém SW tinh chỉnh −0,013 [−0,023, −0,004]. Tier 4/1: 0,715; tier 5/3: 0,665 | [matrix_factorization, 2026-12-31](log/matrix_factorization.md) |
+| 2026-12-31 | matrix_factorization_tuned_m3 | như trên | như trên | EmbedLLM test, all 3.317 câu; Llama-3-70B-I / 8B-I | 0,636 (random 0,501) | 34,0% (random 49,2%) | 63,7% (random 79,8%) | — | So với SW tinh chỉnh chưa rõ: +0,013 [−0,015, +0,039] | [matrix_factorization, 2026-12-31](log/matrix_factorization.md) |
+| 2026-12-31 | matrix_factorization_embedllm | matrix_factorization, bge-m3, tham số bài báo (10 epoch) | EmbedLLM train: 28.502 câu, 5 tier | EmbedLLM test, all 3.317 câu (loại 114); tier 5 / tier 2 | 0,659 (random 0,500) | 31,9% (random 49,8%) | 53,9% (random 79,9%) | — | Hơn SW mặc định +0,017 [+0,009, +0,025], kém SW tinh chỉnh −0,020 [−0,029, −0,011]. Tier 4/1: 0,708; tier 5/3: 0,657; Llama-3 70B/8B: 0,635 | [matrix_factorization, 2026-12-31](log/matrix_factorization.md) |
 | 2026-12-30 | sw_ranking_tuned_m3_lobo_* (10 lần), gộp ngoài CLI | sw_ranking, bge-m3, `gamma = 100`, `top_k = 100` | EmbedLLM train trừ bộ bị giấu | EmbedLLM test, 3.130 câu chung với bge-small, mỗi câu chấm khi bộ của nó bị giấu; tier 5 / tier 2 | 0,529 [0,514, 0,545] (random 0,502) | 44,4% (random 49,8%) | 74,8% (random 79,9%) | — | bge-small 0,534. Tier 4/1: 0,584; tier 5/3: 0,502; Llama-3 70B/8B: 0,529 | [sw_ranking, 2026-12-30](log/sw_ranking.md) |
 | 2026-12-30 | sw_ranking_tuned_m3 | sw_ranking, bge-m3, `gamma = 100`, `top_k = 100` (chọn trên val) | EmbedLLM train: 28.502 câu, 5 tier | EmbedLLM test, all 3.317 câu (loại 114); tier 5 / tier 2 | 0,679 (random 0,500) | 29,6% (random 49,8%) | 52,4% (random 79,9%) | — | Trên 3.130 câu chung hơn bge-small +0,021 [+0,012, +0,028]. Tier 4/1: 0,721; tier 5/3: 0,682 | [sw_ranking, 2026-12-30](log/sw_ranking.md) |
 | 2026-12-30 | sw_ranking_tuned_m3 | như trên | như trên | EmbedLLM test, all 3.317 câu; Llama-3-70B-I / 8B-I | 0,623 (random 0,501) | 37,2% (random 49,2%) | 60,9% (random 79,8%) | — | Hơn bge-small chưa chắc: +0,017 [−0,009, +0,040] | [sw_ranking, 2026-12-30](log/sw_ranking.md) |

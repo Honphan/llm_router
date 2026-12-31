@@ -1,0 +1,18 @@
+# Matrix factorization with bge-m3 and the parameters that won on val, 2026-12-31
+# (docs/experiments/log/matrix_factorization.md): grids over epochs / noise_std / weight_decay,
+# then lr / batch_size / epochs, then dim / weight_decay; final choice by the mean over 5 init_seed.
+# The first tuned version (experiment matrix_factorization_tuned_m3) had lr 3e-4 and 100 epochs.
+# Chosen for bge-m3 only: sweep again before using another embedder.
+include:
+  - matrix_factorization_embedllm.yaml
+
+name: matrix_factorization_tuned_m3_v2
+
+router:
+  params:
+    dim: 128
+    lr: 1.0e-2
+    batch_size: 64
+    epochs: 30
+    noise_std: 0.0
+    weight_decay: 1.0e-6

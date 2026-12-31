@@ -11,6 +11,10 @@ Số liệu chép từ `experiments/<tên>/` (do CLI ghi); phần tính thêm ng
 
 | Ngày | Biến thể | Thí nghiệm | APGR MT Bench / MMLU / GSM8K | Kết luận ngắn |
 | --- | --- | --- | --- | --- |
+| 2026-12-31 | chi phí, độ trễ và chất lượng trên 100 câu chat, 2 model đang host, bge-m3 (tính ngoài CLI) | không có | chat, tier4/1: 0,491 [0,43, 0,54] (random 0,50) | ở 53% Strong: giảm 33% thời gian máy, 42% tiền API, còn 85% điểm của Strong, nhưng **ngang chọn ngẫu nhiên**; trên đề thi tiếng Việt cùng tỉ lệ thì hơn ngẫu nhiên rõ |
+| 2026-12-31 | chạy lại test và đo thêm chỉ số: mốc trung bình theo bộ, APGR trong từng bộ, hiệu chỉnh của `P`, cả hệ thống 3 vai trò (phần thêm tính ngoài CLI) | `sw_ranking_tuned_m3` | all, tier5/2 0,679; tier5/3 0,682; tier4/1 0,721; Llama-3 70B/8B 0,623 (random ≈ 0,50) | số cũ lặp lại đúng; **3 / 4 cặp chỉ ngang mốc trung bình theo bộ**, nhưng trong từng bộ vẫn hơn random; vai trò Math chưa có lợi |
+| 2026-12-31 | thêm 4.063 câu tiếng Việt có câu trả lời của 2 model đang host rồi tinh chỉnh lại, bge-m3 (tính ngoài CLI) | không có | câu Việt mới, tier4/1: 0,686 → 0,717 (random 0,500) | +0,031 [0,007, 0,061] nhưng chưa vượt mốc nhãn ngẫu nhiên +0,048: **chưa chứng minh được cải thiện**; val tiếng Anh không đổi |
+| 2026-12-31 | fit bằng EmbedLLM, bằng VMLU tự host, hoặc gộp; chấm trên VMLU, bge-m3 (tính ngoài CLI) | không có | VMLU, tier4/1: 0,577 / 0,542 / 0,593 (random 0,497) | gộp cho số cao nhất nhưng mức tăng +0,017 có CI chứa 0; **chỉ dữ liệu tự host thì chưa chắc hơn random** |
 | 2026-12-30 | cùng câu MMLU bằng tiếng Anh và tiếng Việt, bge-m3 (**val**, tính ngoài CLI) | không có | — | `P` gần như nhau (tương quan hạng 0,927); **thanh trượt lệch do loại câu, không phải do ngôn ngữ** |
 | 2026-12-30 | thử nhanh: độ giống nhau có học từ dữ liệu train, bge-m3 (**val** và VMLU, tính ngoài CLI) | không có | val, trung bình 3 cặp tier: 0,697 (SW hiện tại 0,686); VMLU 0,628–0,635 (0,577) | hướng cải thiện tốt nhất tới nay cho câu đã gặp và tiếng Việt; giấu bộ không đổi; chưa cài vào router |
 | 2026-12-30 | đo 2 model đang host trên 1.047 câu tiếng Việt (VMLU) và thử thêm chúng vào router (tính ngoài CLI) | không có | VMLU, tier4/1: bge-small 0,558, bge-m3 0,576 (random 0,497) | Strong hơn Small rõ (0,532 so với 0,347); với bge-small thanh trượt 25% không gửi câu Việt nào lên Strong; **đổi sang bge-m3 thì sửa được**; thêm 772 câu: bge-small gần như không đổi, bge-m3 0,577 → 0,602 (chưa chắc) |
@@ -42,6 +46,309 @@ Mỗi mục mới dùng đủ các phần sau, phần nào không có thì ghi "
 - **Hạn chế và việc tiếp theo**.
 
 ## Nhật ký
+
+### 2026-12-31 — Chi phí, độ trễ và chất lượng trên 100 câu chat: rẻ hơn, nhưng chưa hơn chọn ngẫu nhiên
+
+#### Mục tiêu / vấn đề cần giải
+
+Chưa có số đo chi phí và độ trễ khi máy rảnh, và chưa biết router có ích với câu chat (không phải đề thi) hay không. So "có router" với "gửi hết cho Strong".
+
+#### Thay đổi
+
+Không đổi code, config hay router.
+
+#### Quy trình chạy
+
+Script tạm, **tính ngoài CLI**; dữ liệu ở `data/local_eval/chat_latency/` (không commit).
+
+- **Câu hỏi**: 100 câu mở đầu hội thoại của OpenAssistant oasst1 (Apache-2.0, bản `fdf72ae0`): 35 tiếng Việt, 65 tiếng Anh.
+- **Model**: Small `gemma:2b-instruct-q4_K_M` (tier 1), Strong `llama3:8b-instruct-q4_K_M` (tier 4), Ollama trên CPU i7-13700, RAM 32 GB, không GPU. Temperature 0, tối đa 512 token.
+- **Router**: `sw_ranking_tuned_m3`, α từ val: 0,6746 (mức 25%), 0,5950 (mức 50%).
+- **Độ trễ**: chạy lần lượt từng câu, cả 2 model trả lời mọi câu, thứ tự model xen kẽ (14:47–16:09, không có việc nặng khác). Số của từng cách chạy được ghép từ các lượt đo này, cộng thời gian router.
+- **Chi phí**: (a) thuê máy 0,714 USD/giờ (AWS c7i.4xlarge theo yêu cầu, us-east-1), giả định nhanh như máy này và xử lý từng câu; (b) giá API minh hoạ của Groq, USD cho 1 triệu token vào / ra: Small 0,05 / 0,08 (Llama 3.1 8B), Strong 0,59 / 0,79 (Llama 3.3 70B), nhân với số token đo được. Nguồn: instances.vantage.sh, groq.com/pricing, xem 2026-12-31.
+- **Chất lượng**: Claude chấm 1–5 cho 200 câu trả lời, một lượt, xáo A/B, che tên model và quyết định của router, quy tắc viết trước khi đọc (`JUDGE_PROTOCOL.txt`, điểm ở `judge_scores.json`).
+- CI 95% bootstrap theo câu (2.000 lần cho chi phí, 5.000 lần cho chất lượng).
+
+#### Sự cố
+
+Không có lần nạp lại model nào trong lúc đo.
+
+#### Kết quả
+
+Từng model và router:
+
+| | Small | Strong | Router |
+| --- | --- | --- | --- |
+| Độ trễ trung bình / p50 / p95 | 9,47 / 10,76 / 19,20 s | 39,55 / 46,79 / 51,75 s | 152 / 134 / 285 ms |
+| Token đầu tiên (TTFT) p50 / p95 | 0,15 / 0,34 s | 0,34 / 0,83 s | — |
+| Tốc độ sinh | 26,9 token/s | 10,1 token/s | — |
+| Token vào / ra trung bình | 47,4 / 250,0 | 34,2 / 396,3 | — |
+| Bị cắt ở 512 token | 8% | 42% | — |
+
+Độ trễ và chi phí theo cách chạy:
+
+| | Hết Strong | Router 50% | Ngẫu nhiên cùng tỉ lệ | Router 25% | Ngẫu nhiên cùng tỉ lệ | Hết Small |
+| --- | --- | --- | --- | --- | --- | --- |
+| Tỉ lệ Strong thật | 100% | 53% | 53% | 8% | 8% | 0% |
+| Trễ trung bình (s) | 39,55 | 26,35 | 25,41 | 12,13 | 11,88 | 9,47 |
+| Trễ p50 / p95 (s) | 46,79 / 51,75 | 19,49 / 51,58 | — | 11,73 / 41,80 | — | 10,76 / 19,20 |
+| TTFT p50 / p95 (s) | 0,34 / 0,83 | 0,37 / 1,12 | — | 0,27 / 0,78 | — | 0,15 / 0,34 |
+| Request/s (từng câu) | 0,0253 | 0,0380 | 0,0393 | 0,0825 | 0,0842 | 0,1055 |
+| Request/giờ | 91 | 137 | 142 | 297 | 303 | 380 |
+| Giờ máy / 1 triệu request | 10.986 | 7.318 | 7.059 | 3.368 | 3.300 | 2.632 |
+| USD / 1 triệu, thuê máy | 7.844 | 5.225 | 5.040 | 2.405 | 2.356 | 1.879 |
+| USD / 1 triệu, giá API | 333 | 193 | 187 | 50 | 47 | 22 |
+| Giảm thời gian máy | — | 33,4% [25,7, 41,4] | 35,7% | 69,3% [63,7, 74,4] | 70,0% | 76,0% |
+| Giảm tiền API | — | 42,1% [32,8, 52,0] | 43,8% | 85,1% [78,9, 90,2] | 85,8% | 93,3% |
+| Nhanh hơn (lần) | 1 | 1,50 [1,35, 1,71] | 1,56 | 3,26 [2,76, 3,91] | 3,33 | 4,17 |
+
+Router chiếm 0,6% độ trễ ở mức 50%.
+
+Chất lượng:
+
+| | Hết Strong | Router 50% | Router 25% | Hết Small |
+| --- | --- | --- | --- | --- |
+| Điểm trung bình | 3,48 [3,30, 3,65] | 2,96 [2,72, 3,20] | 2,38 [2,16, 2,62] | 2,31 [2,09, 2,55] |
+| So với Strong | 100% | 85,1% [79,8, 90,0] | 68,4% [62,5, 74,2] | 66,4% [60,3, 72,3] |
+| Điểm ≥ 4 / điểm ≤ 2 | 53% / 11% | 39% / 34% | 21% / 59% | 20% / 62% |
+| Ngẫu nhiên cùng tỉ lệ | — | 2,93 | 2,40 | — |
+| Router − ngẫu nhiên | — | +0,03 [−0,08, 0,14] | −0,02 [−0,09, 0,04] | — |
+
+- Strong hơn / hoà / kém Small ở 69 / 26 / 5 câu; chênh trung bình 1,17 [0,95, 1,40].
+- **APGR trên câu chat 0,491 [0,43, 0,54]**, CPT(50%) 47%, CPT(80%) 81% (random ≈ 0,50, 50%, 80%). Tương quan giữa `P` và mức Strong hơn Small: −0,054.
+- Ở mức 50%: 17 / 47 câu gửi Small là câu Strong hơn từ 2 điểm; 17 / 53 câu gửi Strong là câu Small không kém.
+- Tiếng Việt: Small 2,03, Strong 3,17, router 2,80, ngẫu nhiên 2,65. Tiếng Anh: 2,46, 3,65, 3,05, 3,08.
+
+Đối chiếu trên 3.964 câu trắc nghiệm tiếng Việt (cùng 2 model, cùng router; Small 0,337, Strong 0,475, APGR 0,686), gọi Strong đúng tỉ lệ ghi ở cột đầu:
+
+| Tỉ lệ Strong | Độ đúng router (ngẫu nhiên) | So với Strong (ngẫu nhiên) | Router − ngẫu nhiên |
+| --- | --- | --- | --- |
+| 25% | 0,387 (0,371) | 81,6% (78,2%) | +0,016 [0,008, 0,025] |
+| 50% | 0,450 (0,406) | 94,7% (85,5%) | +0,044 [0,035, 0,053] |
+| 53% | 0,457 (0,410) | 96,3% (86,3%) | +0,047 [0,037, 0,056] |
+| 75% | 0,476 (0,440) | 100,2% (92,7%) | +0,035 [0,028, 0,043] |
+
+**Tải 4 người dùng cùng lúc** (30 câu đầu): đang đo, bắt đầu 16:10. <!--LOAD-->
+
+#### Nhận xét
+
+- Khoản tiết kiệm đến từ việc gọi Strong ít hơn, không phải từ việc chọn đúng câu: ngẫu nhiên cùng tỉ lệ tiết kiệm tương đương và giữ chất lượng tương đương.
+- **Router có ích với câu đề thi, chưa có ích với câu chat.** Giải thích hợp lý nhất là dữ liệu fit chỉ có câu đề thi, khớp với kết quả giấu bộ (2026-12-29, 2026-12-30); mục này không kiểm chứng riêng nguyên nhân.
+- Thanh trượt lệch trên câu chat: mức 25% chỉ gửi 8% cho Strong, mức 50% gửi 53%.
+
+#### Hạn chế và việc tiếp theo
+
+- Chỉ 100 câu, một người chấm là một LLM; che tên không hoàn hảo (văn phong khác nhau, vài câu gemma tự nhận là của Google, câu bị cắt có đánh dấu). Cần người chấm lại khoảng 30 câu.
+- Trả lời câu hỏi tiếng Việt bằng tiếng Anh bị trừ điểm; llama3 hay mắc lỗi này.
+- Giới hạn 512 token làm chi phí Strong thấp hơn thực tế. Giá API là minh hoạ: giá của Llama 70B gán cho số token của `llama3:8b`.
+- Tiếp: thêm dữ liệu chat có chấm điểm vào tập fit rồi đo lại trên câu chat khác.
+
+### 2026-12-31 — Đo thêm chỉ số trên tập test: router hơn random, nhưng phần lớn nhờ nhận ra bộ câu hỏi
+
+#### Mục tiêu / vấn đề cần giải
+
+APGR và CPT chưa cho biết router hơn một quy tắc đơn giản bao nhiêu, `P` có đáng tin không, và cả hệ thống 3 vai trò chạy ra sao. Làm luôn mốc "trung bình theo bộ" còn nợ
+(ROADMAP, giai đoạn 1).
+
+#### Thay đổi
+
+Không đổi code, config hay router.
+
+#### Quy trình chạy
+
+`python -m llmrouter evaluate --config configs/experiments/sw_ranking_embedllm_tuned.yaml`: mọi `summary.json` giống hệt lần trước, `p_strong` lệch tối đa 4e-8 (kiểm trên cặp tier 5/2).
+Phần còn lại là script tạm, **tính ngoài CLI**, đọc `per_question.parquet` của `sw_ranking_tuned_m3` và `matrix_factorization_tuned_m3`. Test EmbedLLM, 3.317 câu
+(loại 114), train EmbedLLM, bge-m3. CI 95% bootstrap theo câu (1.000 lần cho APGR và hệ thống, 300 lần cho các chỉ số khác). α lấy từ val.
+
+- **Trung bình theo bộ**: điểm của câu = mức Strong hơn Small trung bình của bộ đó trên train. Mốc này được biết tên bộ, điều không có khi chạy thật.
+- **APGR trong bộ**: gọi Strong cùng một tỉ lệ trong mỗi bộ rồi cộng lại, nên không được điểm nhờ nhận ra bộ. Random = 0,50.
+- **Tỉ lệ gọi để đạt 90%**: phần câu phải gửi Strong để độ đúng đạt 90% của "gửi hết cho Strong".
+
+#### Sự cố
+
+Không có.
+
+#### Kết quả
+
+| | tier 5 / 2 | tier 5 / 3 | tier 4 / 1 | Llama-3 70B / 8B |
+| --- | --- | --- | --- | --- |
+| APGR, SW | 0,679 [0,666, 0,692] | 0,682 [0,665, 0,699] | 0,721 [0,707, 0,734] | 0,623 [0,589, 0,657] |
+| APGR, MF | 0,666 | 0,665 | 0,715 | 0,636 |
+| APGR, trung bình theo bộ | 0,677 | 0,674 | 0,692 | 0,615 |
+| APGR, oracle | 0,926 | 0,995 | 0,963 | 1,270 |
+| SW − trung bình theo bộ | +0,002 [−0,009, 0,014] | +0,008 [−0,007, 0,023] | **+0,029 [0,016, 0,041]** | +0,007 [−0,029, 0,048] |
+| SW − MF | +0,013 [0,004, 0,023] | +0,017 [0,004, 0,030] | +0,006 [−0,002, 0,013] | −0,013 [−0,039, 0,016] |
+| APGR trong bộ, SW | 0,558 [0,545, 0,572] | 0,569 [0,552, 0,585] | 0,606 [0,592, 0,619] | 0,556 [0,513, 0,597] |
+| APGR trong bộ, MF | 0,533 | 0,540 | 0,596 | 0,585 |
+| CPT(50%) / CPT(80%), SW | 29,6% / 52,4% | 29,3% / 53,2% | 23,0% / 46,8% | 37,2% / 60,9% |
+| Gọi Strong để đạt 90%, SW (random) | 46,2% (73,0%) | 37,2% (61,6%) | 44,8% (78,3%) | 37,2% (49,9%) |
+| Thanh trượt 25% / 50%: Strong thật, SW | 24,1% / 49,5% | 23,4% / 50,0% | 23,0% / 50,9% | 24,9% / 50,8% |
+| Độ đúng ở 50%, SW (random cùng tỉ lệ) | 0,500 (0,443) | 0,512 (0,474) | 0,425 (0,355) | 0,562 (0,540) |
+| Sai số hiệu chỉnh của `P` (ECE, 10 nhóm), SW / MF | 0,007 / 0,014 | 0,003 / 0,011 | 0,010 / 0,013 | 0,016 / 0,013 |
+
+Random: APGR ≈ 0,50, CPT(50%) ≈ 50%, CPT(80%) ≈ 80%. Oracle có thể vượt 1 vì có câu Small đúng mà Strong sai.
+
+Llama-3 70B/8B, thanh trượt 50%: trong 587 câu chỉ Strong đúng, SW gửi nhầm 36,8% cho Small (random 49,2%); 78,0% lượt gọi Strong không giúp thêm gì (random 82,3%).
+
+**Cả hệ thống 3 vai trò** (Strong = Llama-3-70B-Instruct, Small = Llama-3-8B-Instruct, Math = model toán đúng nhiều nhất trên câu toán của val trong 10 model toán:
+`kyujinpy/Sakura-SOLRCA-Math-Instruct-DPO-v1`):
+
+| Cách chạy | Gọi Strong | Độ đúng |
+| --- | --- | --- |
+| Gửi hết cho Small | 0% | 0,479 |
+| Chỉ dùng cổng toán (Math + Small) | 0% | 0,477 |
+| 3 vai trò, thanh trượt 25% | 18,8% | 0,513 (random cùng tỉ lệ 0,498) |
+| 3 vai trò, thanh trượt 50% | 39,7% | 0,541 (random cùng tỉ lệ 0,521) |
+| 2 vai trò, cùng 39,7% Strong | 39,7% | 0,544 |
+| Gửi hết cho Strong | 100% | 0,599 |
+
+3 vai trò ở 50% hơn random +0,020 [0,014, 0,027], PGR hệ thống 0,527 [0,466, 0,597], đạt 90,4% chất lượng Strong. So với 2 vai trò cùng số lượt Strong: −0,002 [−0,010, 0,006].
+Cổng toán trên 3.317 câu này: precision 0,945, recall 0,992. Trên 656 câu toán: Math 0,312, Small 0,325, Strong 0,485; Math − Small −0,013 [−0,048, 0,023].
+
+Độ trễ của router (embed + chấm một câu, CPU, máy đang chạy việc khác): trung vị 279 ms, p95 893 ms; gần như toàn bộ là embed (273 ms).
+
+#### Nhận xét
+
+- SW hơn random rõ ở cả 4 cặp, nhưng **ở 3 cặp chỉ ngang mốc trung bình theo bộ**. Phần lớn điểm gộp đến từ việc nhận ra loại câu.
+- Trong từng bộ, SW vẫn hơn random ở cả 4 cặp (CI không chứa 0,50): router có phân biệt câu khó và dễ, nhưng yếu.
+- `P` được hiệu chỉnh tốt và thanh trượt đúng với câu cùng loại: điểm mạnh nên đưa vào báo cáo.
+- Mục tiêu "90% chất lượng Strong với ≤ 50% lượt gọi" đạt ở cả 4 cặp, nhưng với Llama-3 70B/8B thì random cũng đạt (49,9%), nên không đủ để chứng minh router tốt.
+- **Cổng toán nhận câu toán rất đúng, nhưng vai trò Math chưa có lợi về độ đúng**: các model toán trong EmbedLLM không hơn Llama-3-8B-Instruct trên val.
+
+#### Hạn chế và việc tiếp theo
+
+Model trong EmbedLLM là đời cũ, và nhãn ASDiv đáng ngờ (Llama-3-70B-Instruct chỉ đúng 0,11), nên kết luận về Math cần đo lại với model toán thật sẽ dùng. Chưa có chi phí theo giá token.
+Độ trễ cần đo lại khi máy rảnh.
+
+### 2026-12-31 — Thêm 4.063 câu tiếng Việt có câu trả lời thật rồi tinh chỉnh lại: tăng nhẹ, chưa đủ để kết luận
+
+#### Mục tiêu / vấn đề cần giải
+
+Mục trước cho thấy thêm khoảng 772 câu VMLU tăng 0,017 APGR nhưng CI chứa 0. Thêm nhiều câu tự host hơn và chỉnh lại siêu tham số thì có chứng minh được
+router tốt lên không?
+
+#### Thay đổi
+
+Không đổi code, config hay router. Dữ liệu mới nằm ở `data/local_eval/vi_exams/` (không commit), không đi qua `data/sources/`.
+
+#### Quy trình chạy
+
+Script tạm, **tính ngoài CLI**, 0 USD. Câu hỏi: phần tiếng Việt của EXAMS (2.181), M3Exam (1.508) và INCLUDE (374), bỏ môn toán, câu cần hình/Atlat và câu trùng.
+`gemma:2b` (tier 1) và `llama3:8b` (tier 4) trả lời trên CPU, temperature 0, tối đa 48 token; riêng `llama3:8b` mất khoảng 2 giờ. Bỏ 99 câu gần trùng VMLU
+(cosine ≥ 0,95), không câu nào gần trùng train EmbedLLM, còn 3.964 câu để chấm. 966 câu VMLU chỉ nằm trong dữ liệu fit.
+
+Cách đo chốt trước khi hỏi model (`PROTOCOL.txt`): kiểm chéo lồng nhau 5 × 5 phần, 3 seed; lưới `gamma` {10, 100, 1e4, 1e6} × `top_k` {50, 100, 300, 1000} ×
+trọng số câu tự host {1, 3, 10}. Chỉ số chính: APGR (gộp, tinh chỉnh) − APGR (chỉ EmbedLLM, tinh chỉnh). Chỉ nói "có cải thiện" khi đạt **cả hai**:
+
+1. CI 95% bootstrap ghép cặp theo câu (1.000 lần) không chứa 0.
+2. Hiệu lớn hơn phân vị 95% của chính hiệu đó khi nhãn là ngẫu nhiên (24 lần): **+0,048**. Tiêu chí này thêm lúc `llama3:8b` mới trả lời khoảng 320 câu và chưa
+   tính điểm nào, vì CI bootstrap không tính độ dao động của dữ liệu fit.
+
+#### Sự cố
+
+161 câu của `llama3:8b` (4%, chủ yếu vật lý) không tách được đáp án: các câu xem thử đều là model giải từng bước và bị cắt ở 48 token. Tính là sai, đúng như đã chốt.
+
+#### Kết quả
+
+Trên 3.964 câu: `gemma:2b` đúng 0,337, `llama3:8b` đúng 0,475, hai model khác nhau ở 38,9% số câu. Cặp tier 4/1:
+
+| Dữ liệu fit | APGR [CI 95%] | CPT(50%) | CPT(80%) | Độ đúng khi gọi Strong 50% |
+| --- | --- | --- | --- | --- |
+| Random | 0,500 | 50,0% | 79,9% | 0,406 |
+| Chỉ EmbedLLM, `gamma = 100`, `top_k = 100` (router hiện tại) | 0,683 [0,642, 0,734] | 32,2% | 48,5% | 0,449 |
+| Chỉ EmbedLLM, tinh chỉnh | 0,686 [0,644, 0,734] | 31,0% | 49,6% | 0,448 |
+| Gộp, siêu tham số hiện tại | 0,705 [0,661, 0,751] | 28,5% | 48,0% | 0,452 |
+| Gộp, tinh chỉnh | 0,717 [0,675, 0,768] | 27,2% | 46,3% | 0,454 |
+
+| Hiệu APGR | Giá trị [CI 95%] | Mốc nhãn ngẫu nhiên |
+| --- | --- | --- |
+| **Chính: gộp tinh chỉnh − EmbedLLM tinh chỉnh** | **+0,031 [0,007, 0,061]** | +0,048 (3 / 24 lần ngẫu nhiên đạt từ +0,031 trở lên) |
+| Gộp tinh chỉnh − router hiện tại | +0,034 [0,008, 0,065] | +0,047 |
+| Gộp, siêu tham số hiện tại − router hiện tại | +0,022 [−0,011, 0,054] | — |
+| EmbedLLM tinh chỉnh − router hiện tại | +0,003 [−0,008, 0,014] | — |
+
+APGR theo nguồn (router hiện tại → gộp tinh chỉnh): EXAMS 0,766 → 0,791; M3Exam 0,602 → 0,653; INCLUDE 0,479 → 0,557.
+
+Thêm dần câu mới, siêu tham số hiện tại, không có VMLU: 0 câu 0,683; 250 câu 0,690; 500 câu 0,694; 1.000 câu 0,698; 2.000 câu 0,694; khoảng 3.171 câu 0,705.
+
+APGR trên val tiếng Anh (4/1, 5/2, 5/3): router hiện tại 0,703 / 0,658 / 0,648; gộp tinh chỉnh 0,702 / 0,659 / 0,647.
+
+Tính thêm sau khi đã xem kết quả, chỉ để tham khảo: bỏ 161 câu không tách được đáp án thì hiệu chính là +0,037 [0,012, 0,062] (300 lần bootstrap), vẫn dưới +0,048.
+
+Thời gian trả lời một câu trắc nghiệm (4.063 câu, tối đa 48 token, dừng sớm khi đã có đáp án, Ollama trên CPU): gemma trung bình 0,64 s, trung vị 0,60 s, p95 0,98 s; llama3 1,87 / 1,48 / 4,30 s.
+
+#### Nhận xét
+
+- **Đạt tiêu chí 1, không đạt tiêu chí 2, nên chưa chứng minh được cải thiện.** Dấu hiệu nghiêng về có tăng: cả 3 seed đều dương (+0,024 đến +0,035) và cả 3 nguồn đều tăng.
+- Mức tăng nếu có thật cũng nhỏ: gọi Strong 50% thì đúng thêm khoảng 0,6 điểm phần trăm.
+- Điều rõ hơn là router hiện tại, chỉ học từ EmbedLLM (đề tiếng Anh), đã xếp hạng câu Việt mới tốt hơn random: 0,683 so với 0,500. Riêng INCLUDE thì ngang random.
+- Tinh chỉnh gần như chỉ có tác dụng khi có dữ liệu mới, và thường chọn biên của lưới (`gamma = 1e6`, `top_k = 1000`, 9 / 15 lần).
+
+#### Hạn chế và việc tiếp theo
+
+Mốc ngẫu nhiên chỉ có 24 lần và dùng 1 seed mỗi lần, trong khi lần chấm thật dùng 3 seed, nên có thể hơi khắt khe. Toàn bộ là đề thi trắc nghiệm, chưa có câu chat; mới một cặp model.
+Giới hạn 48 token làm `llama3:8b` bị thiệt ở câu tính toán. Không đổi router của app. Bộ câu này đã được xem điểm, nên muốn kiểm lại phải dùng câu mới.
+
+### 2026-12-31 — Fit bằng EmbedLLM, bằng câu tự host, hay gộp cả hai? (VMLU)
+
+#### Mục tiêu / vấn đề cần giải
+
+Nếu câu hỏi đáp thật từ hai model đang host giúp được router thì có cần EmbedLLM nữa không? Các mục trước chỉ thử "thêm vào EmbedLLM", chưa thử fit
+chỉ bằng dữ liệu tự host.
+
+#### Thay đổi
+
+Không đổi code, config hay router.
+
+#### Quy trình chạy
+
+Script tạm, **tính ngoài CLI**, 68 giây trên CPU, 0 USD, không gọi lại model. Dùng 966 câu VMLU không phải toán đã có câu trả lời của `gemma:2b` (tier 1) và
+`llama3:8b` (tier 4) (mục VMLU 2026-12-30). SW, bge-m3, `gamma = 100`, `top_k = 100`, không chỉnh lại. Cách đo chốt trước khi chạy: kiểm chéo 5 phần,
+10 seed, câu gần trùng (cosine ≥ 0,95) nằm cùng một phần; chỉ số chính là hiệu APGR giữa gộp và chỉ EmbedLLM; CI bootstrap ghép cặp theo câu, 1.000 lần.
+Không dùng test EmbedLLM.
+
+#### Sự cố
+
+Không có.
+
+#### Kết quả
+
+Chấm trên VMLU, cặp tier 4/1. Random: APGR 0,497, CPT(50%) 49,3%, CPT(80%) 79,3%.
+
+| Dữ liệu fit | APGR [CI 95%] | CPT(50%) | CPT(80%) | Hiệu APGR so với chỉ EmbedLLM [CI 95%] |
+| --- | --- | --- | --- | --- |
+| Chỉ EmbedLLM (26.337 câu) | 0,577 [0,513, 0,650] | 41,8% | 66,8% | — |
+| Chỉ VMLU, 100 câu | 0,510 [0,490, 0,532] | 48,5% | 78,2% | −0,067 [−0,138, −0,006] |
+| Chỉ VMLU, 300 câu | 0,526 [0,490, 0,566] | 45,9% | 74,6% | −0,051 [−0,113, 0,008] |
+| Chỉ VMLU, 500 câu | 0,527 [0,481, 0,579] | 45,1% | 76,1% | −0,050 [−0,117, 0,018] |
+| Chỉ VMLU, khoảng 772 câu | 0,542 [0,490, 0,603] | 44,6% | 74,2% | −0,035 [−0,104, 0,037] |
+| Gộp, thêm 100 câu | 0,578 [0,517, 0,653] | 41,7% | 65,4% | +0,001 [−0,004, 0,012] |
+| Gộp, thêm 300 câu | 0,583 [0,524, 0,660] | 40,4% | 65,1% | +0,006 [−0,003, 0,023] |
+| Gộp, thêm 500 câu | 0,590 [0,531, 0,662] | 38,9% | 65,1% | +0,013 [−0,003, 0,036] |
+| Gộp, thêm khoảng 772 câu | 0,593 [0,533, 0,670] | 36,4% | 64,9% | +0,017 [−0,006, 0,051] |
+
+Gộp so với chỉ VMLU (772 câu): +0,052 [−0,003, 0,116]. Độ chính xác khi gọi Strong 50% (α lấy từ các phần VMLU còn lại): chỉ EmbedLLM 0,458, chỉ VMLU 0,449,
+gộp 0,464, random 0,440.
+
+APGR trên val tiếng Anh không phải toán (2.478 câu), fit với toàn bộ 966 câu VMLU:
+
+| Dữ liệu fit | tier 4/1 | tier 5/2 | tier 5/3 |
+| --- | --- | --- | --- |
+| Chỉ EmbedLLM | 0,703 | 0,658 | 0,648 |
+| Chỉ VMLU | 0,575 | 0,498 | 0,504 |
+| Gộp | 0,704 | 0,659 | 0,649 |
+| Random | 0,503 | 0,500 | 0,499 |
+
+#### Nhận xét
+
+- Thêm càng nhiều câu thì ước lượng càng cao (+0,001 → +0,006 → +0,013 → +0,017), nhưng mọi CI đều chứa 0: là dấu hiệu cải thiện, chưa phải bằng chứng.
+- Chỉ dùng dữ liệu tự host thì CI còn chứa 0,50, và không xếp hạng được cặp tier 5/2, 5/3 vì không có nhãn nào của các tier đó.
+- Mức tăng nhỏ hơn số +0,025 của lần đo trước. Lần này câu gần trùng không bị chia ra hai phía, và dùng 10 seed thay vì 3.
+
+#### Hạn chế và việc tiếp theo
+
+Chỉ 409 / 966 câu phân biệt được hai model nên CI rộng. VMLU là đề thi trắc nghiệm, không phải câu chat; mới một cặp model. Bộ câu này đã được xem ở các mục trước,
+nên đây không phải phép thử hoàn toàn độc lập.
 
 ### 2026-12-30 — Cùng một câu hỏi bằng tiếng Anh và tiếng Việt: router chấm gần như nhau
 

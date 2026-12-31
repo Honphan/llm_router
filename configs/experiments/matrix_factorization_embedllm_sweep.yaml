@@ -1,0 +1,13 @@
+# Training length x regularisation grid for MF with bge-m3, scored on val only (ADR 0009).
+#   python -m llmrouter sweep --config configs/experiments/matrix_factorization_embedllm_sweep.yaml
+include:
+  - matrix_factorization_embedllm.yaml
+
+name: matrix_factorization_sweep_m3
+
+sweep:
+  # The paper's setting comes first: it wins ties. The reference code uses 100 epochs, noise 0.1.
+  grid:
+    epochs: [10, 30, 100]
+    noise_std: [0.0, 0.1]
+    weight_decay: [1.0e-5, 1.0e-4, 1.0e-3]

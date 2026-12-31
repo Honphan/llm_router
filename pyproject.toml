@@ -19,6 +19,8 @@ dependencies = [
 dev = ["pytest>=8", "ruff>=0.6"]
 openai = ["openai>=1.30"]
 hf = ["sentence-transformers>=3.0"]
+# Fitting the matrix_factorization router (scoring is plain numpy).
+mf = ["torch>=2.1"]
 plot = ["matplotlib>=3.8"]
 # Router API (FastAPI + SQLite), model calls over HTTP and the Streamlit UI.
 app = [

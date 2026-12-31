@@ -28,7 +28,7 @@ Thêm gói Python: sửa `pyproject.toml` rồi `uv pip install -e ".[...]"`. Kh
 - `src/llmrouter/data/` — schema (correctness, battle, benchmark), nguồn EmbedLLM, chia train/val/test theo
   câu, tier theo độ chính xác + trận giữa các tier (`tiers.py`), nhiễm chéo
 - `src/llmrouter/routers/base.py` — giao diện `Router`: `fit`, `tier_scores`, `strong_win_rate(prompts, strong_tier, weak_tier)`, `save`, `load`
-- `src/llmrouter/routers/<tên>/` — mỗi thuật toán một thư mục (`random`, `sw_ranking`, `logreg`), đăng ký `@ROUTERS.register`
+- `src/llmrouter/routers/<tên>/` — mỗi thuật toán một thư mục (`random`, `sw_ranking`, `matrix_factorization`, `logreg`), đăng ký `@ROUTERS.register`
 - `src/llmrouter/gate/` — cổng toán `MathGate` (`logreg`, mốc `keyword`), τ theo precision
 - `src/llmrouter/routing/roles.py` — chọn vai trò theo bảng 1/2/3 model, α từ tập tham chiếu
 - `src/llmrouter/embeddings/` — `Embedder` + provider, cache theo (dữ liệu, embedder)

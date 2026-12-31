@@ -1,0 +1,20 @@
+# Latent size x weight decay for MF with bge-m3, scored on val only (ADR 0009), at the winner of
+# matrix_factorization_embedllm_lr_sweep.yaml (2026-12-31). weight_decay is swept again because
+# the best penalty depends on lr. dim 2 is below the 5 tiers, so it really constrains the model.
+#   python -m llmrouter sweep --config configs/experiments/matrix_factorization_embedllm_dim_sweep.yaml
+include:
+  - matrix_factorization_embedllm.yaml
+
+name: matrix_factorization_dim_sweep_m3
+
+router:
+  params:
+    lr: 3.0e-3
+    batch_size: 64
+    epochs: 30
+
+sweep:
+  # The values in use (dim 128, weight_decay 1e-6) come first: they win ties.
+  grid:
+    dim: [128, 2, 8, 32, 512]
+    weight_decay: [1.0e-6, 0.0, 1.0e-5, 1.0e-4]

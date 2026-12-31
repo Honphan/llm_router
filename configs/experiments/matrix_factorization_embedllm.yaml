@@ -1,0 +1,23 @@
+# Matrix factorization over 5 tiers built from EmbedLLM accuracy, bge-m3 embeddings.
+# Paper settings (RouteLLM section 4.2); dim is not in the paper, 128 is the reference code's.
+# Fitting needs PyTorch (extra "mf"); CPU is enough.
+include:
+  - ../embeddings/bge_m3.yaml
+  - ../data/embedllm.yaml
+
+name: matrix_factorization_embedllm
+seed: 0
+output_dir: experiments
+
+router:
+  name: matrix_factorization
+  params:
+    dim: 128
+    lr: 3.0e-4
+    weight_decay: 1.0e-5
+    batch_size: 64
+    epochs: 10
+    noise_std: 0.0
+    # Random start, batch order, noise. "seed" above also decides the data split: keep it at 0
+    # and change init_seed to measure the spread between training runs.
+    init_seed: 0

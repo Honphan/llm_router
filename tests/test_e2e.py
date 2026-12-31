@@ -73,6 +73,12 @@ def workspace(tmp_path_factory: pytest.TempPathFactory) -> Path:
         "random": {"router": {"name": "random", "params": {}}},
         "sw": {"router": {"name": "sw_ranking", "params": {"gamma": 10.0}}},
         "logreg": {"router": {"name": "logreg", "params": {"l2": 0.001}}},
+        "mf": {
+            "router": {
+                "name": "matrix_factorization",
+                "params": {"dim": 16, "lr": 0.01, "epochs": 30},
+            }
+        },
         "gate": {
             "gate": {
                 "name": "logreg",
@@ -215,6 +221,17 @@ def test_full_cycle(workspace: Path, capsys: pytest.CaptureFixture[str]) -> None
     report = _run(capsys, "report", *_config(workspace, "sw"))
     assert {row["benchmark"] for row in report["router"]} >= {"all", "gsm8k"}
     assert report["gate"] is None
+
+
+def test_matrix_factorization_cycle(workspace: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    pytest.importorskip("torch")  # only fitting MF needs it; not in the base install
+    config = _config(workspace, "mf")
+    _run(capsys, "prepare-data", *config)
+    assert _run(capsys, "fit", *config)["n_tiers"] == 5
+    rates = _run(capsys, "calibrate", *config, "--pct", "0.5")["pairs"]["t5_t2"]["rates"]
+    assert rates["0.5"]["achieved_rate"] == pytest.approx(0.5, abs=0.05)
+    overall = _run(capsys, "evaluate", *config)["pairs"]["t5_t2"]["all"]
+    assert overall["apgr"] > overall["random_apgr"] + 0.05
 
 
 def test_sweep_scores_val_only(workspace: Path, capsys: pytest.CaptureFixture[str]) -> None:

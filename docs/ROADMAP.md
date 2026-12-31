@@ -29,7 +29,7 @@ Mỗi giai đoạn chỉ bắt đầu khi giai đoạn trước qua cổng kiể
 | `sw_ranking` | xong, có test | `docs/experiments/sw_ranking.md`, log `log/sw_ranking.md` | bge-small: `gamma = 1e4`, `top_k = 100` chọn trên val (2026-12-29); bge-m3: `gamma = 100`, `top_k = 100` (2026-12-30); số Arena cũ chỉ còn trong LOG.md |
 | `logreg` | xong, có test | `docs/experiments/logreg.md`, log `log/logreg.md` | tuỳ chọn, không còn là mốc (ADR 0010) |
 | cổng toán `logreg` / `keyword` | xong, có test | `docs/experiments/math_gate.md`, log `log/math_gate.md` | τ theo precision trên val |
-| `matrix_factorization` | chưa bắt đầu | — | giai đoạn 5, CPU được |
+| `matrix_factorization` | xong bản theo tier, có test | `docs/experiments/matrix_factorization.md`, log `log/matrix_factorization.md` | bge-m3 (2026-12-31): `lr = 1e-2`, 30 epoch chọn trên val, đã sát trần; APGR test 0,63–0,71, random ≈ 0,50; kém SW tinh chỉnh ở tier 5/2 và 5/3, hai cặp kia chưa rõ; giấu bộ còn 0,50–0,55, không tốt hơn SW |
 | API, SQLite, thư viện model, UI | bản tối thiểu, có test | ADR 0008, log `log/khung.md` | làm song song giai đoạn 1 (2026-12-13); `make api`, `make ui`; đã chạy với 3 model Ollama trên CPU (2026-12-30); chưa Đo nhanh |
 
 ## Việc tiếp theo của giai đoạn 1
