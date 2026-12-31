@@ -28,7 +28,7 @@ Random là trung bình ± CI 95% trên 20 seed, cùng benchmark đã lọc nhi�
 - **Cách giải quyết.** 100 câu chat (OpenAssistant, 35 Việt, 65 Anh) qua `gemma:2b` và `llama3:8b` trên CPU; so router với gửi hết Strong và với
   chọn ngẫu nhiên cùng tỉ lệ; chấm mù 1–5 bằng LLM. Tính ngoài CLI.
 - **Kết quả.** Mức 50% (thật 53% Strong): giảm 33% thời gian máy, 42% tiền API (giá minh hoạ), còn 85% điểm của Strong; ngẫu nhiên giảm 36% / 44%
-  và còn 84%. APGR 0,491 [0,43, 0,54], random 0,50. Trên 3.964 câu trắc nghiệm tiếng Việt, cũng 53% Strong: router giữ 96% độ đúng của Strong, ngẫu nhiên 86%.
+  và còn 84%. Với 4 người dùng cùng lúc (30 câu, thật 47% Strong): 0,0444 request/s so với 0,0249 khi gửi hết Strong. APGR 0,491 [0,43, 0,54], random 0,50. Trên 3.964 câu trắc nghiệm tiếng Việt, cũng 53% Strong: router giữ 96% độ đúng của Strong, ngẫu nhiên 86%.
 - **Vấn đề còn lại.** Dữ liệu fit chưa có câu chat; mới 100 câu và một người chấm là LLM.
 - **Chi tiết.** [`log/sw_ranking.md`](log/sw_ranking.md), mục 2026-12-31.
 

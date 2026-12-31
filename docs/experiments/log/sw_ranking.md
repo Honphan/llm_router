@@ -128,7 +128,25 @@ Chất lượng:
 | 53% | 0,457 (0,410) | 96,3% (86,3%) | +0,047 [0,037, 0,056] |
 | 75% | 0,476 (0,440) | 100,2% (92,7%) | +0,035 [0,028, 0,043] |
 
-**Tải 4 người dùng cùng lúc** (30 câu đầu): đang đo, bắt đầu 16:10. <!--LOAD-->
+**Tải 4 người dùng cùng lúc** (30 câu đầu, vòng kín: mỗi người gửi câu mới ngay khi có trả lời; mỗi cách chạy một lần, 16:10–16:48; `OLLAMA_NUM_PARALLEL=1` nên mỗi model xử lý từng câu, câu sau xếp hàng):
+
+| | Hết Strong | Router 50% | Router 25% |
+| --- | --- | --- | --- |
+| Tỉ lệ Strong thật (30 câu này) | 100% | 47% | 7% |
+| Tổng thời gian | 1.203 s | 676 s | 359 s |
+| Request/s | 0,0249 | 0,0444 | 0,0835 |
+| Token/s cả hệ thống | 10,1 | 14,4 | 24,0 |
+| Trễ trung bình (s, gồm chờ) | 152,5 | 81,1 | 46,6 |
+| Trễ p50 / p95 (s) | 163,4 / 201,2 | 53,8 / 194,5 | 42,6 / 87,4 |
+| TTFT p50 / p95 (s) | 122,7 / 153,2 | 30,6 / 151,9 | 29,8 / 63,3 |
+| Giờ máy / 1 triệu request | 11.138 | 6.262 | 3.328 |
+| USD / 1 triệu, thuê máy | 7.953 | 4.471 | 2.376 |
+| Router trung bình / p50 / p95 (ms) | — | 665 / 286 / 2.028 | 395 / 271 / 909 |
+
+- Router 50% phục vụ nhanh gấp 1,78 lần gửi hết Strong (giảm 44% thời gian máy); router 25% gấp 3,35 lần (giảm 70%).
+- Không đo tải cho cách chọn ngẫu nhiên. Theo số chạy từng câu trên cùng 30 câu: hết Strong 1.216 s, router 50% 735 s, ngẫu nhiên cùng 47% Strong 733 s; router 25% 385 s, ngẫu nhiên cùng 7% 370 s.
+- Chạy tải so với chạy từng câu: router 50% ngắn hơn 8% (676 so với 735 s) vì 2 model chạy song song được, nhưng tranh CPU: Strong từ 10,2 còn 8,4 token/s.
+- Vài script phân tích ngắn chạy trên cùng máy khoảng 16:24–16:32, có thể làm số hết Strong và đầu lượt router 50% chậm đi một chút.
 
 #### Nhận xét
 
@@ -140,6 +158,7 @@ Chất lượng:
 
 - Chỉ 100 câu, một người chấm là một LLM; che tên không hoàn hảo (văn phong khác nhau, vài câu gemma tự nhận là của Google, câu bị cắt có đánh dấu). Cần người chấm lại khoảng 30 câu.
 - Trả lời câu hỏi tiếng Việt bằng tiếng Anh bị trừ điểm; llama3 hay mắc lỗi này.
+- Đo tải chỉ có 30 câu, một lần chạy, không có CI; tỉ lệ Strong 47% khác mức 53% của đủ 100 câu, nên không ghép thẳng với điểm chất lượng ở trên.
 - Giới hạn 512 token làm chi phí Strong thấp hơn thực tế. Giá API là minh hoạ: giá của Llama 70B gán cho số token của `llama3:8b`.
 - Tiếp: thêm dữ liệu chat có chấm điểm vào tập fit rồi đo lại trên câu chat khác.
 
